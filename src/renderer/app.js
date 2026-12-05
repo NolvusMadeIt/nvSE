@@ -1044,8 +1044,8 @@ function renderToolbox(side) {
     }
     windowPartsGroup(list, s);
     const ig = 'Images';
-    const iclosed = TB.closed.has(ig);
-    list.append(h('div', { class: 'tgrp', onclick: () => { iclosed ? TB.closed.delete(ig) : TB.closed.add(ig); fill(); } }, h('b', {}, iclosed ? '▸' : '▾'), ig));
+    const iclosed = !TB.closed.has('open:' + ig) && !s;
+    list.append(h('div', { class: 'tgrp', onclick: () => { TB.closed.has('open:' + ig) ? TB.closed.delete('open:' + ig) : TB.closed.add('open:' + ig); fill(); } }, h('b', {}, iclosed ? '▸' : '▾'), ig));
     if (!iclosed) {
       if (!S.data) list.append(h('div', { class: 'note' }, 'Connect your game in Settings to see its images.'));
       else {
@@ -1140,8 +1140,16 @@ function windowPartsGroup(list, s) {
 function atlasThumb(a, size = 64) {
   const sc = Math.min(size / a.w, size / a.h, 1);
   const w = Math.max(1, Math.round(a.w * sc)), hh = Math.max(1, Math.round(a.h * sc));
-  const fw = a.w / (a.r - a.l), fh = a.h / (a.b - a.t);
-  return h('div', { class: 'thumb', style: `width:${w}px;height:${hh}px;background-image:url("wowtex://tex/${a.file}");background-size:${fw * sc}px ${fh * sc}px;background-position:${-a.l * fw * sc}px ${-a.t * fh * sc}px` });
+  const tw = a.tw || (a.r - a.l), th = a.th || (a.b - a.t);
+  const el = h('div', { class: 'thumb', style: `width:${w}px;height:${hh}px;background-size:${tw * sc}px ${th * sc}px;background-position:${-a.l * sc}px ${-a.t * sc}px` });
+  el._bg = `url("wowtex://tex/${a.file}")`;
+  thumbBgObserver().observe(el);
+  return el;
+}
+function thumbBgObserver() {
+  if (TB.bio) return TB.bio;
+  TB.bio = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { TB.bio.unobserve(e.target); e.target.style.backgroundImage = e.target._bg; } }, { root: null, rootMargin: '200px' });
+  return TB.bio;
 }
 
 function pickTex(kind, value) {
