@@ -4,6 +4,8 @@ import { loadGame } from './gameload.js';
 import { Designer, renderThumb, RESOLUTIONS, SCRIPT_HANDLERS, POINTS, STRATA, LAYERS, kid, kids } from './designer.js';
 import { describe } from './apidocs.js';
 import { UI_HEADER } from './xmlfmt.js';
+import { initVS } from './vs.js';
+let VS = null;
 
 const wd = window.wowdev;
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,6 +28,8 @@ const ext = p => (/\.(\w+)$/.exec(p) || [, ''])[1].toLowerCase();
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const ICONS = {
+  git: '<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 8v8M8 6c6 0 8 2 8 6"/>',
+  gitrepo: '<path d="M4 4h12l4 4v12H4z"/><circle cx="9" cy="11" r="1.5"/><circle cx="9" cy="17" r="1.5"/><circle cx="15" cy="14" r="1.5"/><path d="M9 12.5v3M10.5 11c3 0 4.5 1 4.5 1.5"/>',
   files: '<path d="M14 3H6v18h12V7z M14 3v4h4"/><path d="M9 12h6M9 16h6"/>',
   tools: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M17.5 14v7M14 17.5h7"/>',
   tex: '<rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="9" cy="10" r="2"/><path d="M3 18l6-5 4 3 3-2 5 4"/>',
@@ -77,17 +81,10 @@ async function ask(title, label, value = '') {
 function buildShell() {
   const app = $('#app');
   app.append(
-    h('div', { id: 'toolbar' },
-      h('div', { class: 'brand' }, h('span', { html: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 2l9 5v10l-9 5-9-5V7z" fill="#0e639c"/><path d="M8 8l2 8 2-5 2 5 2-8" stroke="#ffd100" stroke-width="1.8" fill="none"/></svg>' }), 'VS: ', h('b', {}, 'WoW'), ' Developer'),
-      h('button', { onclick: newAddon }, 'New Addon'),
-      h('button', { onclick: openAddon }, 'Open Addon'),
-      h('button', { onclick: () => saveFile(S.active) }, 'Save'),
-      h('button', { onclick: saveAll }, 'Save All'),
-      h('button', { class: 'primary', onclick: installAddon }, 'Install to WoW'),
-      h('div', { class: 'spacer' }),
-      h('span', { class: 'pill', id: 'gamepill', onclick: () => showPanel('settings') }, 'Game not connected')),
+    h('div', { id: 'menubar' }),
+    h('div', { id: 'toolbar' }),
     h('div', { id: 'main' },
-      h('nav', { id: 'activity' }, [['files', 'Explorer'], ['tools', 'Toolbox'], ['tex', 'Textures and atlases'], ['api', 'WoW API'], ['gear', 'Settings']].map(([n, t]) => h('div', { class: 'act', 'data-p': n === 'gear' ? 'settings' : n, title: t, onclick: () => showPanel(n === 'gear' ? 'settings' : n) }, svg(n)))),
+      h('nav', { id: 'activity' }, [['files', 'Solution Explorer'], ['git', 'Git Changes'], ['gitrepo', 'Git Repository'], ['tools', 'Toolbox'], ['tex', 'Textures and atlases'], ['api', 'WoW API'], ['gear', 'Settings']].map(([n, t]) => h('div', { class: 'act', 'data-p': n === 'gear' ? 'settings' : n, title: t, onclick: () => showPanel(n === 'gear' ? 'settings' : n) }, svg(n)))),
       h('aside', { id: 'side' }),
       h('section', { id: 'center' },
         h('div', { id: 'tabs' }),
@@ -114,10 +111,37 @@ function buildShell() {
   showPanel('files');
   renderWelcome();
 }
+function addActivity(id, p) {
+  const bar = $('#activity'); const gear = bar.querySelector('[data-p="settings"]');
+  bar.insertBefore(h('div', { class: 'act', 'data-p': id, title: p.title, onclick: () => showPanel(id), html: '<svg viewBox="0 0 24 24">' + (p.icon || '') + '</svg>' }), gear);
+}
+function lintText(p, text) {
+  const out = [];
+  if (/\.lua$/i.test(p)) { const r = mctx.luaCheck ? mctx.luaCheck(text) : null; if (r) out.push(r); }
+  else if (/\.xml$/i.test(p)) { const doc = new DOMParser().parseFromString(text, 'text/xml'); const err = doc.getElementsByTagName('parsererror')[0]; if (err) { const m = /line (\d+)/.exec(err.textContent); out.push({ line: m ? +m[1] : 1, message: err.textContent.split('\n')[0] }); } }
+  return out;
+}
+async function reloadOpen() {
+  for (const [p, f] of S.files) {
+    if (!f.model || f.dirty) continue;
+    const t = await wd.project.read(p).catch(() => null);
+    if (t == null) { await closeTab(p, true); continue; }
+    if (t !== f.model.getValue()) { f.model.setValue(t); f.saved = f.model.getAlternativeVersionId(); f.dirty = false; }
+  }
+  renderTabs();
+}
+async function switchFlavor(product) { if (S.settings.wowRoot && product && product !== S.settings.product) await connect(S.settings.wowRoot, product); }
+async function fillFlavors() {
+  const sel = $('#flavorSel'); if (!sel) return;
+  sel.innerHTML = '';
+  if (!S.settings.wowRoot) { sel.append(h('option', { value: '' }, 'No game')); return; }
+  const fl = await safe(() => wd.wow.flavors(S.settings.wowRoot)) || [];
+  for (const f of fl) sel.append(h('option', { value: f.product, selected: f.product === S.settings.product }, (f.folder || f.product)));
+}
 
-function showPanel(p) {
+function showPanel(p, force) {
   const side = $('#side');
-  if (S.panel === p && !side.classList.contains('hidden') && p !== 'settings') { side.classList.add('hidden'); S.panel = null; }
+  if (!force && S.panel === p && !side.classList.contains('hidden') && p !== 'settings') { side.classList.add('hidden'); S.panel = null; }
   else { side.classList.remove('hidden'); S.panel = p; }
   document.querySelectorAll('#activity .act').forEach(a => a.classList.toggle('on', a.dataset.p === S.panel));
   renderSide();
@@ -127,7 +151,10 @@ function renderSide() {
   const side = $('#side');
   side.innerHTML = '';
   if (!S.panel) return;
-  ({ files: renderExplorer, tools: renderToolbox, tex: renderTextures, api: renderApi, settings: renderSettings })[S.panel](side);
+  const ext = S.panels && S.panels.get(S.panel);
+  if (ext) { side.append(h('div', { class: 'ph' }, h('span', {}, ext.title))); const body = h('div', { class: 'extpanel' }); side.append(body); try { ext.render(body); } catch (e) { body.append(h('div', { class: 'empty' }, e.message)); } return; }
+  const fn = ({ files: VS ? VS.renderSolutionExplorer : renderExplorer, git: VS && VS.renderGitChanges, gitrepo: VS && VS.renderGitRepo, tools: renderToolbox, tex: renderTextures, api: renderApi, settings: renderSettings })[S.panel];
+  if (fn) fn(side);
 }
 
 function fileIcon(n) {
@@ -161,7 +188,7 @@ function fileMenu(e, n) {
   ctxMenu(e, [['New File…', () => newFileIn(dir)], ['New Folder…', () => newFolderIn(dir)], '-', ['Rename…', () => renamePath(n)], ['Delete', () => deletePath(n)], '-', ['Show in File Explorer', () => wd.project.reveal(n.path)]]);
 }
 
-async function refreshTree() { if (S.project) { S.tree = await safe(() => wd.project.tree(S.project)); renderSide(); } }
+async function refreshTree() { if (S.project) { S.tree = await safe(() => wd.project.tree(S.project, !!S.seShowAll)); if (VS) await VS.refreshGit(); renderSide(); } }
 
 async function newFileIn(dir) {
   const n = await ask('New file', 'File name (.lua, .xml or .toc)', 'NewFile.lua');
@@ -191,20 +218,22 @@ async function newFolderIn(dir) { const n = await ask('New folder', 'Folder name
 async function renamePath(n) {
   const nn = await ask('Rename', 'New name', n.name);
   if (!nn || nn === n.name) return;
-  if (await safe(() => wd.project.rename(n.path, nn))) { closeTab(n.path, true); refreshTree(); }
+  if (await safe(() => wd.project.rename(n.path, nn))) { for (const p of S.tabs.slice()) if (p === n.path || p.startsWith(n.path + '\\')) await closeTab(p, true); refreshTree(); }
 }
 async function deletePath(n) {
   const ok = await modal('Delete', [h('div', {}, 'Delete ' + n.name + (n.dir ? ' and everything in it' : '') + '?')], [{ label: 'Cancel', value: false }, { label: 'Delete', cls: 'danger', value: true }]);
   if (!ok) return;
-  if (await safe(() => wd.project.delete(n.path))) { closeTab(n.path, true); refreshTree(); }
+  if (await safe(() => wd.project.delete(n.path))) { for (const p of S.tabs.slice()) if (p === n.path || p.startsWith(n.path + '\\')) await closeTab(p, true); refreshTree(); }
 }
 
 async function openProject(dir) {
   for (const p of S.tabs.slice()) await closeTab(p, true);
   S.project = dir;
   S.expanded = new Set();
-  S.tree = await safe(() => wd.project.tree(dir));
+  S.tree = await safe(() => wd.project.tree(dir, !!S.seShowAll));
   if (!S.tree) return;
+  S.git = null; S.seOpen = new Set(); S.seSel = null; S.repoSel = null;
+  if (VS) { VS.updateTitle(); VS.refreshGit(); }
   S.settings.recent = [dir, ...(S.settings.recent || []).filter(x => x !== dir)].slice(0, 8);
   S.settings.lastProject = dir;
   wd.settings.set({ recent: S.settings.recent, lastProject: dir });
@@ -243,9 +272,11 @@ async function openAddon() {
 
 const LANG = { lua: 'lua', xml: 'xml', toc: 'toc' };
 
-async function openFile(p) {
+async function openFile(p, opts) {
   if (!(await loadFile(p))) return;
   if (!S.tabs.includes(p)) S.tabs.push(p);
+  const f = S.files.get(p);
+  if (opts && opts.view && f && f.model && ext(p) === 'xml') f.view = opts.view;
   activate(p);
 }
 
@@ -271,6 +302,7 @@ async function loadFile(p) {
 }
 
 function activate(p) {
+  if (VS && p) VS.navPush(p, S.active);
   S.active = p;
   const f = p && S.files.get(p);
   const wa = $('#workarea');
@@ -332,9 +364,10 @@ async function saveFile(p) {
   if (await safe(() => wd.project.write(p, f.model.getValue()), 'Save')) {
     f.saved = f.model.getAlternativeVersionId(); f.dirty = false; renderTabs(); if (S.panel === 'files') renderSide();
     if (/\.xml$/i.test(p) && S.data) S.data.addXml(f.model.getValue(), p, 10);
+    if (VS && !S.savingAll) VS.refreshGit();
   }
 }
-async function saveAll() { for (const p of S.tabs) if (S.files.get(p) && S.files.get(p).dirty) await saveFile(p); }
+async function saveAll() { S.savingAll = true; try { for (const p of S.tabs) if (S.files.get(p) && S.files.get(p).dirty) await saveFile(p); } finally { S.savingAll = false; } if (VS) VS.refreshGit(); }
 
 function designerChanged(text) {
   const f = S.files.get(S.active);
@@ -1250,7 +1283,7 @@ async function connect(root, product) {
     document.querySelectorAll('#dl-templates,#dl-fonts').forEach(x => x.remove());
     await indexProjectXml();
     S.iface = data.iface || S.iface;
-    setGamePill();
+    setGamePill(); fillFlavors();
     for (const [, f] of S.files) if (f.model) lint(f.model);
     if (S.active && ext(S.active) === 'xml') activate(S.active);
     renderSide();
@@ -1341,6 +1374,8 @@ async function start() {
     $('#toasts').append(h('div', { class: 'toast upd' }, 'Version ' + st.version + ' is ready. ', h('button', { class: 'primary', onclick: () => wd.update.restart() }, 'Restart to update')));
   });
   buildShell();
+  VS = await initVS({ S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity });
+  renderSide();
   if (S.settings.res) S.designer.res = S.settings.res.split('x').map(Number);
   if (S.settings.uiScale) S.designer.uiScale = S.settings.uiScale;
   if (S.settings.minimap === false) S.editor.updateOptions({ minimap: { enabled: false } });
@@ -1350,6 +1385,7 @@ async function start() {
     const found = await safe(() => wd.wow.detect()) || [];
     if (found.length) connectWizard();
   }
+  fillFlavors();
   if (S.settings.lastProject && await safe(() => wd.project.exists(S.settings.lastProject))) await openProject(S.settings.lastProject);
 }
 start();

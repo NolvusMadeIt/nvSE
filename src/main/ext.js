@@ -16,7 +16,7 @@ function list() {
       if (m.disabled) continue;
       const main = path.join(d, m.main || 'main.js');
       const css = m.style ? path.join(d, m.style) : null;
-      out.push({ id: m.id || e.name, name: m.name || e.name, type: m.type === 'module' ? 'module' : 'plugin', version: m.version || '0.0.0', description: m.description || '', author: m.author || '', dir: d,
+      out.push({ mainFile: m.main || 'main.js', style: m.style || '', id: m.id || e.name, name: m.name || e.name, type: m.type === 'module' ? 'module' : 'plugin', version: m.version || '0.0.0', description: m.description || '', author: m.author || '', dir: d,
         code: fs.existsSync(main) ? fs.readFileSync(main, 'utf8') : '', css: css && fs.existsSync(css) ? fs.readFileSync(css, 'utf8') : '' });
     } catch (err) { out.push({ id: e.name, name: e.name, error: err.message }); }
   }

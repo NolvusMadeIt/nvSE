@@ -8,7 +8,7 @@ const gitx = require('./git');
 const github = require('./github');
 const ext = require('./ext');
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'wowtex', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'wowtex', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true } }, { scheme: 'wdext', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 const userDir = () => app.getPath('userData');
 const settingsFile = () => path.join(userDir(), 'settings.json');
@@ -55,6 +55,15 @@ app.whenReady().then(() => {
   const lf = app.isPackaged ? path.join(process.resourcesPath, 'listfile.csv') : path.join(__dirname, '..', '..', 'assets', 'listfile.csv');
   game = new Game(path.join(userDir(), 'gamecache'), lf);
   openGame();
+  protocol.handle('wdext', async req => {
+    const u = new URL(req.url);
+    const base = path.resolve(ext.dir());
+    let host = decodeURIComponent(u.hostname); try { const m = fs.readdirSync(base).find(n => n.toLowerCase() === host.toLowerCase()); if (m) host = m; } catch (e) { void e; }
+    const f = path.resolve(base, host, '.' + decodeURIComponent(u.pathname));
+    if (!f.startsWith(base + path.sep) || !fs.existsSync(f)) return new Response('Not found', { status: 404 });
+    const type = /\.m?js$/i.test(f) ? 'text/javascript' : /\.css$/i.test(f) ? 'text/css' : /\.png$/i.test(f) ? 'image/png' : /\.svg$/i.test(f) ? 'image/svg+xml' : /\.json$/i.test(f) ? 'application/json' : 'application/octet-stream';
+    return new Response(fs.readFileSync(f), { headers: { 'content-type': type } });
+  });
   protocol.handle('wowtex', async req => {
     const u = new URL(req.url);
     const kind = u.hostname;
@@ -146,7 +155,8 @@ h('project:pickParent', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Choose where to create the addon', properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];
 });
-h('project:tree', dir => project.tree(dir));
+h('project:tree', (dir, all) => project.tree(dir, all));
+h('project:move', (f, d) => project.move(f, d));
 h('project:read', f => project.read(f));
 h('project:write', (f, t) => project.write(f, t));
 h('project:create', (parent, opts) => project.create(parent, opts));

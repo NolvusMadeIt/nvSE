@@ -70,7 +70,7 @@ ENUMS.relativePoint = ENUMS.point;
 const BOOLS = new Set(['hidden', 'toplevel', 'movable', 'resizable', 'enableMouse', 'enableKeyboard', 'clampedToScreen', 'setAllPoints', 'clipChildren', 'virtual', 'useAtlasSize', 'horizTile', 'vertTile', 'desaturated', 'wordwrap', 'nonspacewrap', 'monochrome', 'intrinsic', 'flattenRenderLayers']);
 const FRAME_TAGS = new Set(ELEMENTS.Frames);
 
-export const ctx = { api: null, data: null, onApi: null };
+export const ctx = { api: null, data: null, onApi: null, luaCheck: text => { try { luaparse.parse(text, { luaVersion: '5.1', comments: false, encodingMode: 'none' }); return null; } catch (e) { return { line: e.line || 1, message: e.message.replace(/^\[\d+:\d+\]\s*/, '') }; } } };
 
 function apiIndex() {
   const a = ctx.api;

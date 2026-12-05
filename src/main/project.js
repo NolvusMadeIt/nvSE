@@ -4,22 +4,30 @@ const path = require('path');
 const CODE = /\.(toc|lua|xml)$/i;
 const MEDIA = /\.(tga|blp|png|jpg|ttf|otf|ogg|mp3)$/i;
 
-function tree(dir) {
+function tree(dir, all) {
   const walk = d => {
     const out = [];
     let ents = [];
     try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return out; }
     ents.sort((a, b) => (b.isDirectory() - a.isDirectory()) || a.name.localeCompare(b.name));
     for (const e of ents) {
-      if (e.name.startsWith('.')) continue;
+      if (e.name === '.git' || (!all && e.name.startsWith('.'))) continue;
       const p = path.join(d, e.name);
       if (e.isDirectory()) out.push({ name: e.name, path: p, dir: true, children: walk(p) });
       else if (CODE.test(e.name)) out.push({ name: e.name, path: p, kind: 'code' });
       else if (MEDIA.test(e.name)) out.push({ name: e.name, path: p, kind: 'media' });
+      else if (all) out.push({ name: e.name, path: p, kind: 'other' });
     }
     return out;
   };
   return { name: path.basename(dir), path: dir, dir: true, children: walk(dir) };
+}
+
+function move(f, dir) {
+  const to = path.join(dir, path.basename(f));
+  if (fs.existsSync(to)) throw new Error(path.basename(f) + ' already exists there.');
+  fs.renameSync(f, to);
+  return to;
 }
 
 function read(f) { return fs.readFileSync(f, 'utf8'); }
@@ -92,4 +100,4 @@ function install(dir, addonsDir) {
   return { dest, files: n };
 }
 
-module.exports = { tree, read, write, create, newFile, newFolder, rename, remove, install };
+module.exports = { move, tree, read, write, create, newFile, newFolder, rename, remove, install };
