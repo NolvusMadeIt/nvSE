@@ -26,26 +26,30 @@ function sourceFor(reg, data) {
   return null;
 }
 
+const imgIds = new WeakMap(); let imgSeq = 0;
 function tinted(src, color, desat) {
   const c = color || [1, 1, 1, 1];
   const needTint = c[0] !== 1 || c[1] !== 1 || c[2] !== 1 || desat;
-  if (!needTint) return { canvas: src.img, x: src.x, y: src.y, w: src.w, h: src.h };
-  const key = src.img.src + '|' + src.x + ',' + src.y + ',' + src.w + ',' + src.h + '|' + c.slice(0, 3).join(',') + '|' + (desat ? 1 : 0);
+  let iid = imgIds.get(src.img); if (!iid) { iid = ++imgSeq; imgIds.set(src.img, iid); }
+  const key = iid + '|' + src.x + ',' + src.y + ',' + src.w + ',' + src.h + '|' + c.slice(0, 3).join(',') + '|' + (desat ? 1 : 0);
   let cv = tintCache.get(key);
   if (!cv) {
     cv = document.createElement('canvas');
     cv.width = Math.max(1, Math.round(src.w)); cv.height = Math.max(1, Math.round(src.h));
     const g = cv.getContext('2d');
+    g.imageSmoothingEnabled = !(Math.abs(cv.width - src.w) < 0.01 && Math.abs(cv.height - src.h) < 0.01);
     if (desat) g.filter = 'grayscale(1)';
     g.drawImage(src.img, src.x, src.y, src.w, src.h, 0, 0, cv.width, cv.height);
     g.filter = 'none';
+    if (needTint) {
     g.globalCompositeOperation = 'multiply';
     g.fillStyle = `rgb(${c[0] * 255},${c[1] * 255},${c[2] * 255})`;
     g.fillRect(0, 0, cv.width, cv.height);
     g.globalCompositeOperation = 'destination-in';
     if (desat) g.filter = 'grayscale(1)';
     g.drawImage(src.img, src.x, src.y, src.w, src.h, 0, 0, cv.width, cv.height);
-    if (tintCache.size > 800) tintCache.clear();
+    }
+    if (tintCache.size > 2000) tintCache.clear();
     tintCache.set(key, cv);
   }
   return { canvas: cv, x: 0, y: 0, w: cv.width, h: cv.height };
@@ -58,17 +62,22 @@ function drawTexture(ctx, reg, rect, data, k, alpha) {
   ctx.save();
   ctx.globalAlpha = alpha * (reg.color ? reg.color[3] : 1);
   ctx.globalCompositeOperation = reg.alphaMode === 'ADD' ? 'lighter' : reg.alphaMode === 'MOD' ? 'multiply' : 'source-over';
+  const m = ctx.getTransform(), sx = Math.abs(m.a) || 1, sy = Math.abs(m.d) || 1;
+  const snapX = v => (Math.round(m.e + v * sx) - m.e) / sx, snapY = v => (Math.round(m.f + v * sy) - m.f) / sy;
+  const x0 = snapX(rect.l * k), y0 = snapY(rect.t * k), x1 = snapX(rect.r * k), y1 = snapY(rect.b * k);
+  const W = x1 - x0, H = y1 - y0;
+  if (W <= 0 || H <= 0) { ctx.restore(); return; }
   if (!src) {
     if (reg.color) {
       const c = reg.color;
       ctx.fillStyle = `rgb(${c[0] * 255},${c[1] * 255},${c[2] * 255})`;
-      ctx.fillRect(rect.l * k, rect.t * k, dw * k, dh * k);
+      ctx.fillRect(x0, y0, W, H);
     } else if (reg.gradient && reg.gradient.min && reg.gradient.max) {
       const g = reg.gradient;
-      const gr = g.orientation === 'VERTICAL' ? ctx.createLinearGradient(0, rect.b * k, 0, rect.t * k) : ctx.createLinearGradient(rect.l * k, 0, rect.r * k, 0);
+      const gr = g.orientation === 'VERTICAL' ? ctx.createLinearGradient(0, y1, 0, y0) : ctx.createLinearGradient(x0, 0, x1, 0);
       const s = c => `rgba(${c[0] * 255},${c[1] * 255},${c[2] * 255},${c[3]})`;
       gr.addColorStop(0, s(g.min)); gr.addColorStop(1, s(g.max));
-      ctx.fillStyle = gr; ctx.fillRect(rect.l * k, rect.t * k, dw * k, dh * k);
+      ctx.fillStyle = gr; ctx.fillRect(x0, y0, W, H);
     }
     ctx.restore();
     return;
@@ -82,14 +91,14 @@ function drawTexture(ctx, reg, rect, data, k, alpha) {
   if (piece.w <= 0 || piece.h <= 0) { ctx.restore(); return; }
   const t = tinted(piece, reg.color, reg.desaturated);
   const unitW = (src.nw || src.w) * (cr - cl), unitH = (src.nh || src.h) * (cb - ct);
-  const x0 = rect.l * k, y0 = rect.t * k;
-  ctx.translate(x0 + (flipX ? dw * k : 0), y0 + (flipY ? dh * k : 0));
+  ctx.imageSmoothingQuality = 'high';
+  ctx.translate(x0 + (flipX ? W : 0), y0 + (flipY ? H : 0));
   ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
-  ctx.beginPath(); ctx.rect(0, 0, dw * k, dh * k); ctx.clip();
-  const tw = reg.horizTile ? unitW : dw, th = reg.vertTile ? unitH : dh;
-  for (let y = 0; y < dh - 0.01; y += th) for (let x = 0; x < dw - 0.01; x += tw) {
-    ctx.drawImage(t.canvas, t.x, t.y, t.w, t.h, x * k, y * k, tw * k + 0.5, th * k + 0.5);
-    if (tw <= 0 || th <= 0) break;
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  const tw = reg.horizTile ? unitW * k : W, th = reg.vertTile ? unitH * k : H;
+  if (tw > 0 && th > 0) for (let y = 0; y < H - 0.01; y += th) for (let x = 0; x < W - 0.01; x += tw) {
+    const dx = snapX(x) , dy = snapY(y), ex = snapX(x + tw), ey = snapY(y + th);
+    ctx.drawImage(t.canvas, t.x, t.y, t.w, t.h, dx, dy, Math.max(1 / sx, ex - dx), Math.max(1 / sy, ey - dy));
   }
   ctx.restore();
 }
