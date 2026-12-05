@@ -5,6 +5,8 @@ import { Designer, renderThumb, RESOLUTIONS, SCRIPT_HANDLERS, POINTS, STRATA, LA
 import { describe } from './apidocs.js';
 import { UI_HEADER } from './xmlfmt.js';
 import { initVS } from './vs.js';
+import * as VSC from './vscode.js';
+import { initGh, openLink, openGithub, openWeb } from './ghview.js';
 let VS = null;
 
 const wd = window.wowdev;
@@ -42,6 +44,7 @@ const S = { settings: {}, game: null, data: null, api: null, project: null, tree
 
 function toast(msg, err) {
   const t = h('div', { class: 'toast' + (err ? ' err' : '') }, msg);
+  window.dispatchEvent(new CustomEvent('wd:log', { detail: (err ? '[error] ' : '') + (typeof msg === 'string' ? msg : (msg && msg.textContent) || '') }));
   $('#toasts').append(t);
   setTimeout(() => t.remove(), err ? 7000 : 3500);
 }
@@ -84,12 +87,12 @@ function buildShell() {
     h('div', { id: 'menubar' }),
     h('div', { id: 'toolbar' }),
     h('div', { id: 'main' },
-      h('nav', { id: 'activity' }, [['files', 'Solution Explorer'], ['git', 'Git Changes'], ['gitrepo', 'Git Repository'], ['tools', 'Toolbox'], ['tex', 'Textures and atlases'], ['api', 'WoW API'], ['gear', 'Settings']].map(([n, t]) => h('div', { class: 'act', 'data-p': n === 'gear' ? 'settings' : n, title: t, onclick: () => showPanel(n === 'gear' ? 'settings' : n) }, svg(n)))),
+      h('nav', { id: 'activity' }, [['files', 'Solution Explorer'], ['git', 'Git Changes'], ['gitrepo', 'Git Repository'], ['tools', 'Toolbox'], ['tex', 'Textures and atlases'], ['api', 'WoW API'], ['gear', 'Settings']].map(([n, t]) => h('div', { class: 'act', 'data-p': n === 'gear' ? 'settings' : n, title: t, onclick: () => showPanel(n === 'gear' ? 'settings' : n) }, h('span', { class: 'codicon codicon-' + ({ files: 'files', git: 'source-control', gitrepo: 'git-commit', tools: 'tools', tex: 'file-media', api: 'book', gear: 'settings-gear' })[n] })))),
       h('aside', { id: 'side' }),
       h('section', { id: 'center' },
         h('div', { id: 'tabs' }),
         h('div', { id: 'viewbar', class: 'hidden' }),
-        h('div', { id: 'workarea', class: 'code' }, h('div', { id: 'editor-host' }), h('div', { id: 'design-host' }), h('div', { id: 'media-view' }), h('div', { id: 'welcome' }))),
+        h('div', { id: 'workarea', class: 'code' }, h('div', { id: 'editor-host' }), h('div', { id: 'design-host' }), h('div', { id: 'media-view' }), h('div', { id: 'page-view' }), h('div', { id: 'welcome' }))),
       h('aside', { id: 'inspector' }, h('div', { id: 'hier', class: 'tree' }), h('div', { id: 'props' }))),
     h('footer', { id: 'status' }, h('span', { id: 'st-proj' }, 'No addon open'), h('span', { class: 'grow' }), h('span', { id: 'st-pos' }), h('span', { id: 'st-lang' }), h('span', { id: 'st-game' })),
     h('div', { id: 'toasts' }));
@@ -145,6 +148,7 @@ function showPanel(p, force) {
   else { side.classList.remove('hidden'); S.panel = p; }
   document.querySelectorAll('#activity .act').forEach(a => a.classList.toggle('on', a.dataset.p === S.panel));
   renderSide();
+  try { VSC.sideShown(!side.classList.contains('hidden')); } catch (e) { void e; }
 }
 
 function renderSide() {
@@ -153,7 +157,7 @@ function renderSide() {
   if (!S.panel) return;
   const ext = S.panels && S.panels.get(S.panel);
   if (ext) { side.append(h('div', { class: 'ph' }, h('span', {}, ext.title))); const body = h('div', { class: 'extpanel' }); side.append(body); try { ext.render(body); } catch (e) { body.append(h('div', { class: 'empty' }, e.message)); } return; }
-  const fn = ({ files: VS ? VS.renderSolutionExplorer : renderExplorer, git: VS && VS.renderGitChanges, gitrepo: VS && VS.renderGitRepo, tools: renderToolbox, tex: renderTextures, api: renderApi, settings: renderSettings })[S.panel];
+  const fn = ({ files: VSC.renderExplorer, git: VS && VS.renderGitChanges, gitrepo: VS && VS.renderGitRepo, tools: renderToolbox, tex: renderTextures, api: renderApi, settings: renderSettings })[S.panel];
   if (fn) fn(side);
 }
 
@@ -226,7 +230,7 @@ async function deletePath(n) {
   if (await safe(() => wd.project.delete(n.path))) { for (const p of S.tabs.slice()) if (p === n.path || p.startsWith(n.path + '\\')) await closeTab(p, true); refreshTree(); }
 }
 
-async function openProject(dir) {
+async function openProject(dir, opts) {
   for (const p of S.tabs.slice()) await closeTab(p, true);
   S.project = dir;
   S.expanded = new Set();
@@ -240,7 +244,8 @@ async function openProject(dir) {
   $('#st-proj').textContent = base(dir);
   if (S.data) { S.data.localDir = dir; S.data.addonName = base(dir); }
   await indexProjectXml();
-  if (S.panel !== 'files') showPanel('files'); else renderSide();
+  if (opts && opts.restore) { if (S.panel === 'files') renderSide(); renderWelcome(); return; }
+  if (S.panel !== 'files') showPanel('files', true); else renderSide();
   const toc = findToc();
   const xml = S.tree.children.find(n => !n.dir && /\.xml$/i.test(n.name));
   const lua = S.tree.children.find(n => !n.dir && /\.lua$/i.test(n.name));
@@ -291,6 +296,7 @@ async function loadFile(p) {
       model.onDidChangeContent(() => {
         const d = model.getAlternativeVersionId() !== f.saved;
         if (d !== f.dirty) { f.dirty = d; renderTabs(); if (S.panel === 'files') renderSide(); }
+        VSC.modelChanged(p);
         clearTimeout(f.lt); f.lt = setTimeout(() => lint(model), 400);
         if (e === 'xml' && !f.fromDesigner && S.active === p) { clearTimeout(f.dt); f.dt = setTimeout(() => { S.designer.setText(model.getValue()); renderProps(S.designer.selected); }, 300); }
       });
@@ -308,8 +314,13 @@ function activate(p) {
   const wa = $('#workarea');
   $('#welcome').style.display = p ? 'none' : 'flex';
   $('#media-view').style.display = f && f.media ? 'flex' : 'none';
+  $('#page-view').style.display = f && f.page ? 'block' : 'none';
   if (!p) { S.editor.setModel(null); wa.className = 'code'; $('#viewbar').classList.add('hidden'); $('#inspector').classList.remove('on'); renderTabs(); renderWelcome(); return; }
-  if (f.media) {
+  if (f.page) {
+    wa.className = 'page'; $('#viewbar').classList.add('hidden'); $('#inspector').classList.remove('on');
+    if (f.host !== $('#page-view').firstChild) { $('#page-view').innerHTML = ''; $('#page-view').append(f.host); }
+    if (f.onShow) f.onShow();
+  } else if (f.media) {
     const mv = $('#media-view'); mv.innerHTML = '';
     mv.append(h('img', { src: 'wowtex://local/' + encodeURIComponent(p) }), h('div', { style: 'color:#9d9d9d' }, base(p) + '. Use it in XML as ' + texPathFor(p)));
     wa.className = 'code'; $('#viewbar').classList.add('hidden'); $('#inspector').classList.remove('on');
@@ -324,6 +335,7 @@ function activate(p) {
   }
   renderTabs();
   if (S.panel === 'files') renderSide();
+  VSC.activeChanged();
 }
 
 function texPathFor(p) {
@@ -337,7 +349,7 @@ function renderTabs() {
     const f = S.files.get(p) || {};
     const e = ext(p);
     t.append(h('div', { class: 'tab' + (p === S.active ? ' on' : '') + (f.dirty ? ' dirty' : ''), title: p, onclick: () => activate(p), onauxclick: ev => { if (ev.button === 1) closeTab(p); } },
-      h('span', { class: 'ficon ' + (LANG[e] ? e : 'media') }, LANG[e] ? e.toUpperCase() : 'IMG'), base(p),
+      f.page ? h('span', { class: 'ficon gh', html: f.icon || '' }) : h('span', { class: 'ficon ' + (LANG[e] ? e : 'media') }, LANG[e] ? e.toUpperCase() : 'IMG'), f.page ? f.title : base(p),
       h('span', { class: 'x', onclick: ev => { ev.stopPropagation(); closeTab(p); } })));
   }
 }
@@ -354,13 +366,14 @@ async function closeTab(p, force) {
   S.tabs.splice(i, 1);
   if (S.active === p) activate(S.tabs[Math.min(i, S.tabs.length - 1)] || null);
   if (f && f.model) f.model.dispose();
+  if (f && f.host) f.host.remove();
   S.files.delete(p);
   renderTabs();
 }
 
 async function saveFile(p) {
   const f = p && S.files.get(p);
-  if (!f || f.media) return;
+  if (!f || f.media || f.page) return;
   if (await safe(() => wd.project.write(p, f.model.getValue()), 'Save')) {
     f.saved = f.model.getAlternativeVersionId(); f.dirty = false; renderTabs(); if (S.panel === 'files') renderSide();
     if (/\.xml$/i.test(p) && S.data) S.data.addXml(f.model.getValue(), p, 10);
@@ -1199,7 +1212,7 @@ function renderApi(side) {
     else md = '**' + it.k + '**\n\n' + it.e.map(v => '- `' + v.name + '` = ' + v.value).join('\n');
     doc.append(h('div', { html: mdToHtml(md) }), h('div', { class: 'btnrow' },
       h('button', { onclick: () => insertText(ins) }, 'Insert'),
-      h('button', { onclick: () => wd.app.openExternal('https://warcraft.wiki.gg/wiki/' + (it.kind === 'ev' ? it.k : 'API_' + it.k.replace(':', '_'))) }, 'Warcraft Wiki')));
+      h('button', { onclick: () => openLink('https://warcraft.wiki.gg/wiki/' + (it.kind === 'ev' ? it.k : 'API_' + it.k.replace(':', '_'))) }, 'Warcraft Wiki')));
   };
   let timer;
   const fill = () => {
@@ -1242,9 +1255,13 @@ function renderSettings(side) {
   body.append(h('div', { class: 'f row' }, h('label', {}, 'Font size'), fs));
   const mm = h('input', { type: 'checkbox', checked: S.settings.minimap !== false, onchange: e => { S.settings.minimap = e.target.checked; S.editor.updateOptions({ minimap: { enabled: e.target.checked } }); wd.settings.set({ minimap: e.target.checked }); } });
   body.append(h('label', { class: 'chk' }, mm, 'Show minimap'));
+  body.append(h('div', { class: 'pst' }, 'Links'));
+  const lt = h('select', { onchange: e => { S.settings.linkTarget = e.target.value || null; wd.settings.set({ linkTarget: S.settings.linkTarget }); } },
+    [['', 'Ask every time'], ['app', 'Open in app tab'], ['browser', 'Open in browser']].map(([v, l]) => h('option', { value: v, selected: (S.settings.linkTarget || '') === v }, l)));
+  body.append(h('div', { class: 'f row' }, h('label', {}, 'Open links'), lt));
   body.append(h('div', { class: 'pst' }, 'References'));
   for (const [l, u] of [['Warcraft Wiki: World of Warcraft API', 'https://warcraft.wiki.gg/wiki/World_of_Warcraft_API'], ['Warcraft Wiki: Widget API', 'https://warcraft.wiki.gg/wiki/Widget_API'], ['Warcraft Wiki: XML schema', 'https://warcraft.wiki.gg/wiki/XML_schema'], ['Wowhead', 'https://www.wowhead.com'], ['Blizzard UI source (Gethe)', 'https://github.com/Gethe/wow-ui-source']])
-    body.append(h('div', { class: 'row link', onclick: () => wd.app.openExternal(u) }, h('span', { class: 'nm' }, l)));
+    body.append(h('div', { class: 'row link', onclick: () => openLink(u) }, h('span', { class: 'nm' }, l)));
 }
 
 async function connectWizard() {
@@ -1359,6 +1376,9 @@ async function installAddon() {
 }
 
 function renderWelcome() {
+  return VSC.renderWatermark();
+}
+function renderWelcomeOld() {
   const w = $('#welcome'); w.innerHTML = '';
   w.append(h('div', { class: 'wel' },
     h('h1', {}, 'VS: ', h('span', { style: 'color:#ffd100' }, 'WoW'), ' Developer'),
@@ -1372,11 +1392,17 @@ async function start() {
   if (wd.update && wd.update.onState) wd.update.onState(st => {
     if (st.status === 'downloading') toast('Downloading update ' + st.version + '...');
     if (st.status !== 'ready' || $('.toast.upd')) return;
-    $('#toasts').append(h('div', { class: 'toast upd' }, 'Version ' + st.version + ' is ready. ', h('button', { class: 'primary', onclick: () => wd.update.restart() }, 'Restart to update')));
+    VSC.flushSession();
+    $('#toasts').append(h('div', { class: 'toast upd' }, 'Version ' + st.version + ' is ready. ', h('button', { class: 'primary', onclick: async () => { await saveAll(); await VSC.flushSession(); wd.update.restart(); } }, 'Restart to update')));
   });
   buildShell();
-  VS = await initVS({ S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity });
+  if (wd.app.onOpenLink) wd.app.onOpenLink(u => openLink(u));
+  const CTX = { S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity, renderTabs, openLink, openGithub, openWeb, ctxMenu };
+  initGh(CTX);
+  VS = await initVS(CTX);
+  VSC.initVSCode(CTX);
   renderSide();
+  renderWelcome();
   if (S.settings.res) S.designer.res = S.settings.res.split('x').map(Number);
   if (S.settings.uiScale) S.designer.uiScale = S.settings.uiScale;
   if (S.settings.minimap === false) S.editor.updateOptions({ minimap: { enabled: false } });
@@ -1387,6 +1413,7 @@ async function start() {
     if (found.length) connectWizard();
   }
   fillFlavors();
-  if (S.settings.lastProject && await safe(() => wd.project.exists(S.settings.lastProject))) await openProject(S.settings.lastProject);
+  if (!(await VSC.restoreSession())) { if (S.settings.lastProject && await safe(() => wd.project.exists(S.settings.lastProject))) await openProject(S.settings.lastProject); }
+  window.addEventListener('beforeunload', () => { VSC.flushSession(); });
 }
 start();

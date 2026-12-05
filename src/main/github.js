@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const CLIENT_ID = process.env.VSWD_GITHUB_CLIENT_ID || '__CLIENT_ID__';
-const SCOPES = 'repo gist read:user user:email';
+const SCOPES = 'repo gist read:user user:email read:org project workflow delete_repo';
 const file = () => path.join(app.getPath('userData'), 'github.dat');
 let session = null;
 
@@ -38,6 +38,30 @@ async function api(method, p, body) {
   const data = txt ? JSON.parse(txt) : null;
   if (!r.ok) throw new Error((data && data.message) || ('GitHub ' + r.status));
   return data;
+}
+
+async function raw(p, accept) {
+  const t = token();
+  const r = await fetch(p.startsWith('http') ? p : 'https://api.github.com' + p, { headers: { 'User-Agent': 'VS-WoW-Developer', Accept: accept || 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28', ...(t ? { Authorization: 'Bearer ' + t } : {}) } });
+  if (r.status === 401) { save(null); throw new Error('Your GitHub sign-in expired. Sign in again.'); }
+  const txt = await r.text();
+  if (!r.ok) { let m; try { m = JSON.parse(txt).message; } catch (e) { m = null; } throw new Error(m || ('GitHub ' + r.status)); }
+  return txt;
+}
+async function count(p) {
+  const t = token();
+  const r = await fetch('https://api.github.com' + p + (p.includes('?') ? '&' : '?') + 'per_page=1', { headers: { 'User-Agent': 'VS-WoW-Developer', Accept: 'application/vnd.github+json', ...(t ? { Authorization: 'Bearer ' + t } : {}) } });
+  if (!r.ok) return 0;
+  const link = r.headers.get('link') || '';
+  const m = /[?&]page=(\d+)[^>]*>;\s*rel="last"/.exec(link);
+  if (m) return +m[1];
+  const d = await r.json().catch(() => []);
+  return Array.isArray(d) ? d.length : 0;
+}
+async function graphql(query, variables) {
+  const d = await api('POST', '/graphql', { query, variables: variables || {} });
+  if (d && d.errors && d.errors.length && !d.data) throw new Error(d.errors[0].message);
+  return d.data;
 }
 
 let pending = null;
@@ -80,4 +104,4 @@ const repos = () => api('GET', '/user/repos?per_page=100&sort=updated&affiliatio
 const createRepo = (name, priv, description) => api('POST', '/user/repos', { name, private: !!priv, description: description || '', auto_init: false });
 const author = () => { const a = account(); return a ? { name: a.name || a.login, email: a.email } : { name: 'VS: WoW Developer', email: 'noreply@users.noreply.github.com' }; };
 
-module.exports = { token, account, api, startSignIn, finishSignIn, cancelSignIn, signOut, repos, createRepo, author };
+module.exports = { raw, count, graphql, token, account, api, startSignIn, finishSignIn, cancelSignIn, signOut, repos, createRepo, author };

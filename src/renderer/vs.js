@@ -112,7 +112,7 @@ export async function renderAccount() {
 function accountMenu(e) {
   const { S } = X;
   if (!S.account) return signIn();
-  ctx({ preventDefault() {}, clientX: e.clientX - 120, clientY: e.clientY + 14 }, [['Account settings…', accountSettings], ['Open GitHub profile', () => X.wd.app.openExternal('https://github.com/' + S.account.login)], '-', ['Sign out', signOut]]);
+  ctx({ preventDefault() {}, clientX: e.clientX - 120, clientY: e.clientY + 14 }, [['Account settings…', accountSettings], ['Open GitHub profile', () => X.openGithub('https://github.com/' + S.account.login)], '-', ['Sign out', signOut]]);
 }
 async function signOut() { await X.wd.github.signOut(); await renderAccount(); X.toast('Signed out of GitHub.'); X.renderSide(); }
 export async function signIn() {
@@ -188,7 +188,7 @@ function registerCommands() {
   cmd('git.newBranch', 'New Branch…', () => newBranch(), '', () => !!(S.git && S.git.repo));
   cmd('git.branches', 'Manage Branches', () => X.showPanel('gitrepo', true), '', () => !!(S.git && S.git.repo));
   cmd('git.history', 'View Branch History', () => X.showPanel('gitrepo', true), '', () => !!(S.git && S.git.repo));
-  cmd('git.openGithub', 'Open in GitHub', () => { const u = ghUrl(); if (u) wd.app.openExternal(u); else X.toast('This addon is not on GitHub yet. Use Git > Create Git Repository.'); });
+  cmd('git.openGithub', 'Open in GitHub', () => X.openGithub(ghUrl() || undefined));
   cmd('git.settings', 'Account Settings…', () => accountSettings());
   cmd('acct.settings', 'Account Settings…', () => accountSettings());
   cmd('proj.newItem', 'Add New Item…', () => X.newFileIn(selDir()), 'Ctrl+Shift+A', hasProj);
@@ -206,7 +206,7 @@ function registerCommands() {
   cmd('win.closeAll', 'Close All Tabs', async () => { for (const p of S.tabs.slice()) await X.closeTab(p); });
   cmd('win.closeOthers', 'Close All But This', async () => { for (const p of S.tabs.slice()) if (p !== S.active) await X.closeTab(p); }, '', hasFile);
   cmd('help.updates', 'Check for Updates', async () => { const r = await wd.update.check(); X.toast(r.status === 'current' ? 'You have the latest version.' : r.status === 'error' ? 'Update check failed: ' + r.error : r.status === 'idle' ? 'Updates are checked in the installed app.' : 'Update ' + (r.version || '') + ': ' + r.status); });
-  cmd('help.wiki', 'Warcraft Wiki API Reference', () => wd.app.openExternal('https://warcraft.wiki.gg/wiki/World_of_Warcraft_API'));
+  cmd('help.wiki', 'Warcraft Wiki API Reference', () => X.openLink('https://warcraft.wiki.gg/wiki/World_of_Warcraft_API'));
   cmd('help.about', 'About VS: WoW Developer', async () => { const v = await wd.app.version(); X.modal('About VS: WoW Developer', [X.h('div', {}, 'VS: WoW Developer ' + v), X.h('div', { class: 'note' }, '© 2026 TankyShrimp. All rights reserved.')], [{ label: 'OK', value: null }]); });
   cmd('nav.back', 'Navigate Backward', () => navGo('back'), 'Ctrl+-');
   cmd('nav.fwd', 'Navigate Forward', () => navGo('fwd'), 'Ctrl+Shift+-');
@@ -647,7 +647,7 @@ function extApi(info) {
     fs: { read: f => wd.project.read(f), write: (f, t) => wd.project.write(f, t), list: d => wd.ext.listDir(d), exists: f => wd.project.exists(f), reveal: f => wd.project.reveal(f) },
     on: (ev, cb) => { const fn = e => cb(e.detail); window.addEventListener('wd:' + ev, fn); return () => window.removeEventListener('wd:' + ev, fn); },
     install: (dir, addonsDir) => wd.project.install(dir, addonsDir),
-    openExternal: u => wd.app.openExternal(u)
+    openExternal: u => X.openLink(u)
   };
 }
 async function loadExtensions() {
@@ -672,3 +672,4 @@ export async function initVS(ctxObj) {
   await loadExtensions();
   return { refreshGit, renderSolutionExplorer, renderGitChanges, renderGitRepo, updateTitle, navPush, renderAccount, ctx };
 }
+export { runCmd, cmd, gitMark, fileGlyph, seMenu };

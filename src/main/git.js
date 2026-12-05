@@ -120,9 +120,9 @@ async function checkout(dir, ref, create) {
 }
 async function deleteBranch(dir, ref) { const rt = await root(dir); await git.deleteBranch({ fs, dir: rt, ref }); return status(rt); }
 
-async function log(dir, ref, depth) {
+async function log(dir, ref, depth, filepath) {
   const rt = await root(dir);
-  const l = await git.log({ fs, dir: rt, ref: ref || 'HEAD', depth: depth || 100 }).catch(() => []);
+  const l = await git.log(Object.assign({ fs, dir: rt, ref: ref || 'HEAD', depth: depth || 100 }, filepath ? { filepath, force: true } : {})).catch(() => []);
   return l.map(c => ({ oid: c.oid, message: c.commit.message, author: c.commit.author.name, email: c.commit.author.email, time: c.commit.author.timestamp * 1000, parents: c.commit.parent }));
 }
 async function incoming(dir) {

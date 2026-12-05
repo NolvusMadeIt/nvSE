@@ -32,7 +32,7 @@ export class Designer {
     host.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d');
     this.doc = null; this.roots = [];
-    new ResizeObserver(() => this.draw()).observe(host);
+    new ResizeObserver(() => { this.zoom = 0; this.panX = 0; this.panY = 0; this.draw(); if (this.cb.onView) this.cb.onView(); }).observe(host);
     this.bindMouse();
     data.onAsset = () => this.queueDraw();
   }
@@ -122,9 +122,7 @@ export class Designer {
       if (e && e.failed) continue;
       const img = d.image(id);
       if (!img) return;
-      const sc = Math.max(w / img.width, h / img.height);
-      const iw = img.width * sc, ih = img.height * sc;
-      ctx.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+      ctx.drawImage(img, 0, 0, w, h);
       return;
     }
   }

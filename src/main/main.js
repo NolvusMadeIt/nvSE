@@ -41,14 +41,22 @@ function openGame() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1600, height: 960, minWidth: 1000, minHeight: 640,
-    backgroundColor: '#1e1e1e', title: 'VS: WoW Developer', show: false,
+    backgroundColor: '#1e1e1e', title: 'VS: WoW Developer', show: false, frame: false,
     icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true }
   });
   Menu.setApplicationMenu(null);
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'));
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  const ws = () => { if (win && !win.isDestroyed()) win.webContents.send('win:state', win.isMaximized()); };
+  win.on('maximize', ws); win.on('unmaximize', ws);
+  let flushed = false;
+  win.on('close', e => { if (flushed) return; e.preventDefault(); win.webContents.send('app:flush'); setTimeout(() => { flushed = true; if (!win.isDestroyed()) win.close(); }, 2000); });
+  ipcMain.removeAllListeners('app:flushed');
+  ipcMain.on('app:flushed', () => { flushed = true; if (win && !win.isDestroyed()) win.close(); });
+  win.webContents.setWindowOpenHandler(({ url }) => { win.webContents.send('app:openLink', url); return { action: 'deny' }; });
+  win.webContents.on('did-attach-webview', (e, wc) => wc.setWindowOpenHandler(({ url }) => { win.webContents.send('app:openLink', url); return { action: 'deny' }; }));
+  win.webContents.on('will-attach-webview', (e, wp, params) => { delete wp.preload; wp.nodeIntegration = false; wp.contextIsolation = true; if (!/^https:\/\//.test(params.src)) e.preventDefault(); });
 }
 
 app.whenReady().then(() => {
@@ -169,6 +177,11 @@ h('project:delete', f => project.remove(f));
 h('project:install', (dir, addonsDir) => project.install(dir, addonsDir));
 h('project:reveal', f => shell.showItemInFolder(f));
 h('project:exists', f => fs.existsSync(f));
+h('project:pickFile', async () => { const r = await dialog.showOpenDialog(win, { title: 'Open File', properties: ['openFile'], filters: [{ name: 'Addon files', extensions: ['lua', 'xml', 'toc', 'tga', 'blp', 'png', 'jpg'] }, { name: 'All files', extensions: ['*'] }] }); return r.canceled ? null : r.filePaths[0]; });
+h('win:minimize', () => win.minimize());
+h('win:maximize', () => { if (win.isMaximized()) win.unmaximize(); else win.maximize(); return win.isMaximized(); });
+h('win:close', () => win.close());
+h('win:isMaximized', () => win.isMaximized());
 h('app:version', () => app.getVersion());
 h('app:openExternal', u => shell.openExternal(u));
 
@@ -189,7 +202,7 @@ h('git:push', d => gitx.push(d));
 h('git:sync', d => gitx.sync(d));
 h('git:checkout', (d, r, c) => gitx.checkout(d, r, c));
 h('git:deleteBranch', (d, r) => gitx.deleteBranch(d, r));
-h('git:log', (d, r, n) => gitx.log(d, r, n));
+h('git:log', (d, r, n, f) => gitx.log(d, r, n, f));
 h('git:incoming', d => gitx.incoming(d));
 h('git:outgoing', d => gitx.outgoing(d));
 h('git:headText', (d, f) => gitx.headText(d, f));
@@ -213,6 +226,9 @@ h('github:cancelSignIn', () => github.cancelSignIn());
 h('github:signOut', () => github.signOut());
 h('github:repos', () => github.repos());
 h('github:api', (m, p, b) => github.api(m, p, b));
+h('github:raw', (p, a) => github.raw(p, a));
+h('github:count', p => github.count(p));
+h('github:graphql', (q, v) => github.graphql(q, v));
 h('ext:list', () => ext.list());
 h('ext:dir', () => ext.dir());
 h('ext:storeGet', id => ext.storeGet(id));
