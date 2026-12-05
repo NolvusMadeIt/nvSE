@@ -8,7 +8,7 @@ const { execFile, spawn } = require('child_process');
 { const o = path.join(app.getPath('appData'), 'VS WoW Developer Launcher'), n = path.join(app.getPath('appData'), 'nvSE Launcher'); try { if (fs.existsSync(o) && !fs.existsSync(n)) fs.renameSync(o, n); } catch {} }
 app.setPath('userData', path.join(app.getPath('appData'), 'nvSE Launcher'));
 { const o = path.join(app.getPath('appData'), 'VS WoW Developer'), n = path.join(app.getPath('appData'), 'nvSE'); try { if (fs.existsSync(o) && !fs.existsSync(n)) fs.renameSync(o, n); } catch {} }
-const REPO = 'NolvusMadeIt/VS-WoW-Developer-Releases';
+const REPO = 'NolvusMadeIt/nvSE-Installer';
 const APP_EXE = 'nvSE.exe';
 const EXT_DIR = () => path.join(app.getPath('appData'), 'nvSE', 'extensions');
 const CFG = () => path.join(app.getPath('userData'), 'launcher.json');
