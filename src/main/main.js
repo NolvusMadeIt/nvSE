@@ -4,6 +4,9 @@ const path = require('path');
 const { Game } = require('./game');
 const project = require('./project');
 const updater = require('./updater');
+const gitx = require('./git');
+const github = require('./github');
+const ext = require('./ext');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'wowtex', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true } }]);
 
@@ -14,6 +17,7 @@ function loadSettings() { try { settings = JSON.parse(fs.readFileSync(settingsFi
 function saveSettings() { fs.mkdirSync(userDir(), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); }
 
 let game;
+gitx.setAuth(() => github.token(), () => github.author());
 let win;
 
 function detectWoW() {
@@ -158,3 +162,61 @@ h('app:openExternal', u => shell.openExternal(u));
 
 h('update:check', () => updater.check().then(st => ({ status: st.status, version: st.version, error: st.error })));
 h('update:restart', () => { if (updater.apply(true)) setTimeout(() => app.quit(), 200); return true; });
+
+h('git:status', d => gitx.status(d));
+h('git:init', d => { gitx.ignore(d); return gitx.init(d); });
+h('git:stage', (d, f) => gitx.stage(d, f));
+h('git:stageAll', d => gitx.stageAll(d));
+h('git:unstage', (d, f) => gitx.unstage(d, f));
+h('git:unstageAll', d => gitx.unstageAll(d));
+h('git:discard', (d, f) => gitx.discard(d, f));
+h('git:commit', (d, m, all) => gitx.commit(d, m, all));
+h('git:fetch', d => gitx.fetch(d));
+h('git:pull', d => gitx.pull(d));
+h('git:push', d => gitx.push(d));
+h('git:sync', d => gitx.sync(d));
+h('git:checkout', (d, r, c) => gitx.checkout(d, r, c));
+h('git:deleteBranch', (d, r) => gitx.deleteBranch(d, r));
+h('git:log', (d, r, n) => gitx.log(d, r, n));
+h('git:incoming', d => gitx.incoming(d));
+h('git:outgoing', d => gitx.outgoing(d));
+h('git:headText', (d, f) => gitx.headText(d, f));
+h('git:clone', (u, d) => gitx.clone(u, d));
+h('git:pickCloneFolder', async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose where to clone', properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
+h('git:publish', async (d, name, priv, desc) => {
+  if (!github.token()) throw new Error('Sign in to GitHub first.');
+  let st = await gitx.status(d);
+  if (!st.repo) { gitx.ignore(d); st = await gitx.init(d); }
+  if (!st.branch || !(await gitx.log(d)).length) { await gitx.stageAll(d); await gitx.commit(d, 'Add project files.'); }
+  else if (st.files.length) { await gitx.stageAll(d); await gitx.commit(d, 'Add project files.'); }
+  const repo = await github.createRepo(name, priv, desc);
+  await gitx.addRemote(d, repo.clone_url);
+  await gitx.push(d);
+  return repo.html_url;
+});
+h('github:account', () => github.account());
+h('github:startSignIn', () => github.startSignIn());
+h('github:finishSignIn', () => github.finishSignIn());
+h('github:cancelSignIn', () => github.cancelSignIn());
+h('github:signOut', () => github.signOut());
+h('github:repos', () => github.repos());
+h('github:api', (m, p, b) => github.api(m, p, b));
+h('ext:list', () => ext.list());
+h('ext:dir', () => ext.dir());
+h('ext:storeGet', id => ext.storeGet(id));
+h('ext:storeSet', (id, d) => ext.storeSet(id, d));
+h('ext:openDir', () => { fs.mkdirSync(ext.dir(), { recursive: true }); return shell.openPath(ext.dir()); });
+h('project:copyIn', async dir => {
+  const r = await dialog.showOpenDialog(win, { title: 'Add Existing Item', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Addon files', extensions: ['lua', 'xml', 'toc', 'tga', 'blp', 'png', 'jpg', 'ttf', 'otf', 'ogg', 'mp3'] }] });
+  if (r.canceled) return [];
+  return r.filePaths.map(f => { const to = path.join(dir, path.basename(f)); fs.copyFileSync(f, to); return to; });
+});
+h('project:copyPath', p => { require('electron').clipboard.writeText(p); return true; });
+h('project:openTerminal', d => { require('child_process').spawn('cmd.exe', ['/c', 'start', 'cmd.exe', '/k', 'cd /d "' + d + '"'], { detached: true, stdio: 'ignore' }).unref(); return true; });
+h('app:openLauncher', () => {
+  const exe = path.join(path.dirname(process.execPath), '..', 'VS WoW Developer Launcher', 'VS WoW Developer Launcher.exe');
+  const alt = path.join(app.getPath('appData'), '..', 'Local', 'Programs', 'VS WoW Developer Launcher', 'VS WoW Developer Launcher.exe');
+  const f = [exe, alt].find(x => fs.existsSync(x));
+  if (!f) throw new Error('The VS: WoW Developer Launcher is not installed.');
+  shell.openPath(f); return true;
+});

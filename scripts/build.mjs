@@ -6,4 +6,5 @@ fs.mkdirSync('dist', { recursive: true });
 await build({ entryPoints: ['src/renderer/app.js'], bundle: true, outfile: 'dist/app.js', format: 'iife', loader: { '.ttf': 'file' }, minify: prod, sourcemap: !prod, logLevel: 'warning', target: 'chrome128' });
 await build({ entryPoints: ['node_modules/monaco-editor/esm/vs/editor/editor.worker.js'], bundle: true, outfile: 'dist/editor.worker.js', format: 'iife', minify: prod, logLevel: 'warning', target: 'chrome128' });
 fs.copyFileSync('src/renderer/index.html', 'dist/index.html');
+await build({ entryPoints: ['src/main/main.js', 'src/main/preload.js'], bundle: true, outdir: 'dist/main', platform: 'node', format: 'cjs', external: ['electron'], minify: prod, legalComments: 'none', logLevel: 'warning', target: 'node20' });
 console.log('built', fs.readdirSync('dist').join(', '));

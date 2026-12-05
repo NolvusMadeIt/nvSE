@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 
-const REPO = 'NolvusMadeIt/VS-WoW-Developer';
+const REPO = 'NolvusMadeIt/VS-WoW-Developer-Releases';
 const state = { status: 'idle', version: null, dir: null, error: null, applied: false };
 let notify = () => {};
 
@@ -67,7 +67,7 @@ function init(onState) {
   notify = onState || notify;
   app.on('before-quit', () => apply(false));
   setTimeout(check, 5000);
-  setInterval(check, 6 * 60 * 60 * 1000);
+  setInterval(check, 30 * 60 * 1000);
 }
 
 module.exports = { init, check, apply, state };
