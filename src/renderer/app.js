@@ -400,10 +400,10 @@ function renderViewbar() {
   const setView = v => { f.view = v; $('#workarea').className = v; $('#inspector').classList.toggle('on', v !== 'code'); renderViewbar(); setTimeout(() => d.draw(), 0); };
   vb.append(h('div', { class: 'seg' }, ['code', 'split', 'design'].map(v => h('button', { class: f.view === v ? 'on' : '', onclick: () => setView(v) }, { code: 'Code', split: 'Split', design: 'Design' }[v]))));
   if (f.view === 'code') return;
-  const resSel = h('select', { onchange: e => { d.res = e.target.value.split('x').map(Number); d.zoom = 0; wd.settings.set({ res: e.target.value }); d.draw(); } },
+  const resSel = h('select', { onchange: e => { d.res = e.target.value.split('x').map(Number); d.zoom = 0; wd.settings.set({ res: e.target.value }); d.draw(); VSC.refreshPreview(); } },
     RESOLUTIONS.map(([w, hh]) => h('option', { value: w + 'x' + hh, selected: d.res[0] === w && d.res[1] === hh }, w + ' × ' + hh)));
   const sv = h('span', { style: 'width:30px;color:#9d9d9d' }, d.uiScale.toFixed(2));
-  const scale = h('input', { type: 'range', min: '0.64', max: '1.15', step: '0.01', value: String(d.uiScale), style: 'width:110px', oninput: e => { d.uiScale = +e.target.value; sv.textContent = d.uiScale.toFixed(2); d.draw(); }, onchange: () => wd.settings.set({ uiScale: d.uiScale }) });
+  const scale = h('input', { type: 'range', min: '0.64', max: '1.15', step: '0.01', value: String(d.uiScale), style: 'width:110px', oninput: e => { d.uiScale = +e.target.value; sv.textContent = d.uiScale.toFixed(2); d.draw(); VSC.refreshPreview(); }, onchange: () => wd.settings.set({ uiScale: d.uiScale }) });
   vb.append(h('span', { style: 'color:#9d9d9d' }, 'Screen'), resSel, h('span', { style: 'color:#9d9d9d' }, 'UI scale'), scale, sv,
     h('button', { onclick: () => { d.zoom = 0; d.panX = d.panY = 0; d.draw(); } }, 'Fit'), h('button', { onclick: () => { d.zoom = 1; d.panX = d.panY = 0; d.draw(); } }, '100%'),
     h('label', { style: 'display:flex;gap:4px;align-items:center' }, h('input', { type: 'checkbox', checked: d.showHidden, onchange: e => { d.showHidden = e.target.checked; d.draw(); } }), 'Show hidden'),

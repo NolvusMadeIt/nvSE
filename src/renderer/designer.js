@@ -122,7 +122,8 @@ export class Designer {
       if (e && e.failed) continue;
       const img = d.image(id);
       if (!img) return;
-      ctx.drawImage(img, 0, 0, w, h);
+      const sc = Math.max(w / 16, h / 9), iw = 16 * sc, ih = 9 * sc;
+      ctx.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
       return;
     }
   }

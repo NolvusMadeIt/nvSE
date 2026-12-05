@@ -121,7 +121,7 @@ export function refreshPreview() {
   if (pv.data !== S.designer.data) pv.data = S.designer.data;
   const d = S.designer.data;
   if (d && !d.__pvChained) { const prev = d.onAsset; d.onAsset = () => { if (prev) prev(); if (pv) pv.queueDraw(); }; d.__pvChained = true; }
-  pv.res = S.designer.res; pv.uiScale = S.designer.uiScale;
+  pv.res = S.designer.res; pv.uiScale = S.designer.uiScale; pv.zoom = 0; pv.draw();
   const p = findXml();
   document.getElementById('pv-empty').style.display = p ? 'none' : 'flex';
   host.style.display = p ? 'block' : 'none';
