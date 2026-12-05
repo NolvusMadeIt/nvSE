@@ -153,6 +153,10 @@ function LUAM.SetScript(self, h, f)
   call(rawget(self, 0), '__script', h, f ~= nil, MOUSE[h])
 end
 function LUAM.GetScript(self, h) return scripts[self] and scripts[self][h] end
+local ATTR = setmetatable({}, { __mode = 'k' })
+function LUAM.SetAttribute(self, k, v) local a = ATTR[self] if not a then a = {} ATTR[self] = a end a[k] = v local h = LUAM.GetScript(self, 'OnAttributeChanged') if h then h(self, k, v) end end
+function LUAM.GetAttribute(self, k) local a = ATTR[self] return a and a[k] end
+function LUAM.SetAttributeNoHandler(self, k, v) local a = ATTR[self] if not a then a = {} ATTR[self] = a end a[k] = v end
 function LUAM.HasScript(self, h) return true end
 function LUAM.HookScript(self, h, f)
   if not (scripts[self] and scripts[self][h]) then return LUAM.SetScript(self, h, f) end
@@ -347,6 +351,7 @@ function GetCVar(n) return WD.cvar(n) end
 function GetCVarBool(n) local v = WD.cvar(n) return v == '1' or v == 'true' end
 function SetCVar(n, v) WD.setcvar(n, tostring(v)) end
 C_CVar = { GetCVar = GetCVar, GetCVarBool = GetCVarBool, SetCVar = SetCVar }
+function WD_rawcvar(n) return WD.cvar(n) end
 function PlaySound() return true, 0 end
 function PlaySoundFile() return true, 0 end
 function StopSound() end
@@ -443,6 +448,39 @@ Enum = Enum or {}
 LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE = 1, 2
 WOW_PROJECT_MAINLINE, WOW_PROJECT_CLASSIC, WOW_PROJECT_BURNING_CRUSADE_CLASSIC, WOW_PROJECT_WRATH_CLASSIC, WOW_PROJECT_CATACLYSM_CLASSIC, WOW_PROJECT_MISTS_CLASSIC = 1, 2, 5, 11, 14, 19
 WOW_PROJECT_ID = WD.projectId()
+
+do
+  local M = 0xFFFFFFFF
+  local function u(x) return math.floor(tonumber(x) or 0) & M end
+  local function s32(x) x = x & M if x >= 0x80000000 then return x - 0x100000000 end return x end
+  bit = {
+    band = function(a, ...) local r = u(a) for i = 1, select('#', ...) do r = r & u((select(i, ...))) end return s32(r) end,
+    bor = function(a, ...) local r = u(a) for i = 1, select('#', ...) do r = r | u((select(i, ...))) end return s32(r) end,
+    bxor = function(a, ...) local r = u(a) for i = 1, select('#', ...) do r = r ~ u((select(i, ...))) end return s32(r) end,
+    bnot = function(a) return s32(~u(a)) end,
+    lshift = function(a, n) return s32(u(a) << (u(n) & 31)) end,
+    rshift = function(a, n) return s32(u(a) >> (u(n) & 31)) end,
+    arshift = function(a, n) local x = s32(u(a)) return s32(x >> (u(n) & 31) | (x < 0 and ~(M >> (u(n) & 31)) or 0)) end,
+    mod = function(a, b) return math.fmod(a, b) end,
+    tobit = function(a) return s32(u(a)) end,
+    tohex = function(a, n) return string.format('%0' .. (n or 8) .. 'x', u(a)) end,
+  }
+  function strlenutf8(s) local _, n = tostring(s):gsub('[^\128-\191]', '') return n end
+end
+
+do
+  local kb = 20480
+  function collectgarbage(opt, arg)
+    opt = opt or "collect"
+    if opt == "count" then return kb, 0 end
+    if opt == "isrunning" then return true end
+    if opt == "step" then return true end
+    if opt == "setpause" or opt == "setstepmul" then return 100 end
+    if opt == "incremental" or opt == "generational" then return "incremental" end
+    return 0
+  end
+  function gcinfo() return kb end
+end
 RAID_CLASS_COLORS = {}
 for _, c in ipairs({ { 'WARRIOR', 0.78, 0.61, 0.43, 'ffc69b6d' }, { 'PALADIN', 0.96, 0.55, 0.73, 'fff48cba' }, { 'HUNTER', 0.67, 0.83, 0.45, 'ffaad372' }, { 'ROGUE', 1, 0.96, 0.41, 'fffff468' }, { 'PRIEST', 1, 1, 1, 'ffffffff' }, { 'DEATHKNIGHT', 0.77, 0.12, 0.23, 'ffc41e3a' }, { 'SHAMAN', 0, 0.44, 0.87, 'ff0070dd' }, { 'MAGE', 0.25, 0.78, 0.92, 'ff3fc7eb' }, { 'WARLOCK', 0.53, 0.53, 0.93, 'ff8788ee' }, { 'MONK', 0, 1, 0.6, 'ff00ff98' }, { 'DRUID', 1, 0.49, 0.04, 'ffff7c0a' }, { 'DEMONHUNTER', 0.64, 0.19, 0.79, 'ffa330c9' }, { 'EVOKER', 0.2, 0.58, 0.5, 'ff33937f' } }) do
   RAID_CLASS_COLORS[c[1]] = { r = c[2], g = c[3], b = c[4], colorStr = c[5] }

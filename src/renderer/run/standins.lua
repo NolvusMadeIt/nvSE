@@ -436,7 +436,7 @@ WD_method('StopAnimating', function(self) for _, g in ipairs(rawget(self, '__ani
 WD_method('IsAnimating', function(self) for _, g in ipairs(rawget(self, '__animgroups') or {}) do if g:IsPlaying() then return true end end return false end)
 
 do
-  local raw = GetCVar
+  local raw = WD_rawcvar or GetCVar
   local defaults = { nameplateMaxDistance = '41', nameplateGlobalScale = '1', nameplateSelectedScale = '1.2', nameplateMinScale = '0.8', nameplateMaxScale = '1', nameplateLargerScale = '1.2', nameplateOverlapV = '1.1', nameplateOverlapH = '0.8', NamePlateHorizontalScale = '1', NamePlateVerticalScale = '1', uiScale = '0.711', useUiScale = '0', nameplateShowEnemies = '1', nameplateShowFriends = '0' }
   GetCVar = function(n) local v = raw(n) if v == nil then v = defaults[n] or '0' end return v end
   C_CVar.GetCVar = GetCVar
@@ -505,3 +505,116 @@ WD_method('SetAuraGroupCandidateFilters', function(self, name, f) local g = rawg
 WD_method('UpdateAllAuras', function() end)
 WD_method('SetUnit', function(self, u) rawset(self, '__unit', u) end)
 WD_method('GetUnit', function(self) return rawget(self, '__unit') end)
+
+do
+  local function frame(name, kind, parent, tmpl, hidden, w, h, pt)
+    if rawget(_G, name) ~= nil then return rawget(_G, name) end
+    local ok, f = pcall(CreateFrame, kind or 'Frame', name, parent or UIParent, tmpl)
+    if not ok or not f then return end
+    _G[name] = f
+    if w then f:SetSize(w, h) end
+    if pt then f:SetPoint(unpack(pt)) end
+    if hidden then f:Hide() end
+    return f
+  end
+  frame('MinimapCluster', 'Frame', UIParent, nil, false, 192, 192, { 'TOPRIGHT', UIParent, 'TOPRIGHT', 0, 0 })
+  local mm = frame('Minimap', 'Frame', MinimapCluster, nil, false, 140, 140, { 'CENTER', MinimapCluster, 'CENTER', 0, -10 })
+  if mm then
+    local zoom = 0
+    mm.GetZoom = mm.GetZoom or function() return zoom end
+    mm.SetZoom = mm.SetZoom or function(_, z) zoom = z end
+    mm.GetZoomLevels = mm.GetZoomLevels or function() return 6 end
+    mm.GetPingPosition = mm.GetPingPosition or function() return 0, 0 end
+    mm.PingLocation = mm.PingLocation or function() end
+    mm.SetMaskTexture = mm.SetMaskTexture or function() end
+    mm.SetBlipTexture = mm.SetBlipTexture or function() end
+    mm.SetArchBlobRingScalar = mm.SetArchBlobRingScalar or function() end
+    mm.SetQuestBlobRingScalar = mm.SetQuestBlobRingScalar or function() end
+    mm.SetTaskBlobRingScalar = mm.SetTaskBlobRingScalar or function() end
+    mm.UpdateBlips = mm.UpdateBlips or function() end
+    MinimapCluster.Minimap = mm
+    MinimapBackdrop = MinimapBackdrop or frame('MinimapBackdrop', 'Frame', mm)
+    GameTimeFrame = GameTimeFrame or frame('GameTimeFrame', 'Button', MinimapCluster)
+  end
+  local wm = frame('WorldMapFrame', 'Frame', UIParent, nil, true, 1000, 700, { 'CENTER' })
+  if wm then
+    local sc = CreateFrame('ScrollFrame', nil, wm) sc:SetAllPoints() wm.ScrollContainer = sc
+    local child = CreateFrame('Frame', nil, sc) child:SetSize(1000, 700) sc.Child = child
+    sc.GetCanvas = function() return child end
+    sc.GetNormalizedCursorPosition = function() return 0.5, 0.5 end
+    sc.GetCanvasScale = function() return 1 end
+    sc.IsZoomedIn = function() return false end
+    wm.BorderFrame = CreateFrame('Frame', nil, wm)
+    wm.dataProviders, wm.pinPools, wm.overlayFrames = {}, {}, {}
+    wm.mapID = 0
+    wm.GetMapID = function(self) return self.mapID or (C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit('player')) or 0 end
+    wm.SetMapID = function(self, id) self.mapID = id end
+    wm.GetCanvas = function() return child end
+    wm.GetCanvasContainer = function() return sc end
+    wm.AddDataProvider = function(self, p) self.dataProviders[p] = true if p.SetMap then pcall(p.SetMap, p, self) end if p.OnAdded then pcall(p.OnAdded, p, self) end end
+    wm.RemoveDataProvider = function(self, p) self.dataProviders[p] = nil end
+    wm.AddOverlayFrame = function(self, ...) end
+    wm.AcquirePin = function(self, tmpl, ...) local p = CreateFrame('Button', nil, child, tmpl) return p end
+    wm.RemoveAllPinsByTemplate = function() end
+    wm.EnumeratePinsByTemplate = function() return function() end end
+    wm.RefreshAllDataProviders = function() end
+    wm.IsMaximized = function() return false end
+    wm.GetPinFrameLevelsManager = function() return { AddFrameLevel = function() end, GetValidFrameLevel = function() return 1 end } end
+    wm.RegisterCallback = function() end
+    wm.UnregisterCallback = function() end
+    wm.TriggerEvent = function() end
+  end
+  for _, n in ipairs({ 'GameMenuFrame', 'PlayerFrame', 'TargetFrame', 'FocusFrame', 'PartyFrame', 'QuestFrame', 'QuestLogFrame', 'GossipFrame', 'MerchantFrame', 'CharacterFrame', 'SpellBookFrame', 'PlayerSpellsFrame', 'TaxiFrame', 'FlightMapFrame', 'MailFrame', 'BankFrame', 'TradeFrame', 'LootFrame', 'ClassTrainerFrame', 'AuctionHouseFrame', 'ProfessionsFrame', 'FriendsFrame', 'PVEFrame', 'EncounterJournal', 'CollectionsJournal', 'SettingsPanel', 'ObjectiveTrackerFrame', 'QuestObjectiveTracker', 'MainMenuBar', 'MainActionBar', 'MicroMenu', 'BagsBar', 'ContainerFrameCombinedBags', 'StaticPopup1', 'LFGListFrame', 'ChatFrameMenuButton', 'QuickJoinToastButton', 'BuffFrame', 'DebuffFrame', 'UIWidgetTopCenterContainerFrame', 'StatusTrackingBarManager', 'CastingBarFrame', 'PlayerCastingBarFrame', 'ExpansionLandingPageMinimapButton', 'AddonCompartmentFrame', 'QueueStatusButton', 'GroupLootContainer', 'AlertFrame', 'EditModeManagerFrame', 'TooltipDataProcessor_Frame' }) do
+    frame(n, 'Frame', UIParent, nil, n ~= 'MainMenuBar' and n ~= 'MainActionBar' and n ~= 'MicroMenu' and n ~= 'BagsBar' and n ~= 'ObjectiveTrackerFrame' and n ~= 'BuffFrame' and n ~= 'PlayerFrame' and n ~= 'TargetFrame')
+  end
+  for _, n in ipairs({ 'ItemRefTooltip', 'ShoppingTooltip1', 'ShoppingTooltip2', 'ItemRefShoppingTooltip1', 'ItemRefShoppingTooltip2', 'EmbeddedItemTooltip', 'WorldMapTooltip', 'GameTooltipTooltip' }) do
+    local t = frame(n, 'GameTooltip', UIParent, 'GameTooltipTemplate', true)
+  end
+  local function noop() end
+  for _, n in ipairs({ 'QuestRewardCompleteButton_OnClick', 'QuestInfo_GetRewardButton', 'QuestInfo_Display', 'QuestFrame_OnShow', 'QuestFrameProgressItems_Update', 'SetItemRef', 'ChatEdit_InsertLink', 'ChatEdit_GetActiveWindow', 'ChatFrame_OpenChat', 'GameTooltip_Hide', 'GameTooltip_SetDefaultAnchor', 'GameTooltip_AddQuestRewardsToTooltip', 'RaiseFrameLevel', 'LowerFrameLevel', 'AnimateCalloutA', 'TaxiRequestEarlyLanding', 'GroupLootFrame_SetupItemDisplay', 'GroupLootFrame_OnShow', 'StaticPopup_Show', 'StaticPopup_Hide', 'StaticPopup_Visible', 'ToggleWorldMap', 'ToggleGameMenu', 'ToggleCharacter', 'ToggleFriendsFrame', 'ToggleQuestLog', 'ShowUIPanel', 'HideUIPanel', 'ToggleFrame', 'CloseAllWindows', 'UIParent_ManageFramePositions', 'UpdateUIPanelPositions', 'ContainerFrame_UpdateAll', 'OpenAllBags', 'CloseAllBags', 'ToggleAllBags', 'ToggleBackpack', 'MerchantFrame_Update', 'GossipFrameUpdate', 'QuestLog_Update', 'WorldMapFrame_Update', 'Minimap_OnClick', 'Minimap_ZoomIn', 'Minimap_ZoomOut', 'ChatFrame_AddMessageEventFilter', 'ChatFrame_RemoveMessageEventFilter', 'ChatFrame_OnHyperlinkShow', 'HandleModifiedItemClick', 'DressUpItemLink', 'DressUpLink', 'PlaySoundFile_Old', 'ActionButton_ShowOverlayGlow', 'ActionButton_HideOverlayGlow', 'PaperDollItemSlotButton_Update', 'SetItemButtonTexture', 'SetItemButtonCount', 'SetItemButtonQuality', 'SetItemButtonDesaturated', 'UnitPopup_ShowMenu', 'EasyMenu', 'BNConnected' }) do
+    if rawget(_G, n) == nil then _G[n] = (n == 'BNConnected' or n == 'StaticPopup_Visible') and function() return false end or noop end
+  end
+  ChatFrameUtil = ChatFrameUtil or setmetatable({ GetActiveWindow = function() return nil end, InsertLink = function() return false end, OpenChat = noop, AddMessageEventFilter = noop, RemoveMessageEventFilter = noop }, { __index = function() return noop end })
+  if not ItemLocation then
+    ItemLocationMixin = ItemLocationMixin or {}
+    function ItemLocationMixin:SetBagAndSlot(b, s) self.bagID, self.slotIndex, self.equipmentSlotIndex = b, s, nil end
+    function ItemLocationMixin:SetEquipmentSlot(s) self.equipmentSlotIndex, self.bagID, self.slotIndex = s, nil, nil end
+    function ItemLocationMixin:GetBagAndSlot() return self.bagID, self.slotIndex end
+    function ItemLocationMixin:GetEquipmentSlot() return self.equipmentSlotIndex end
+    function ItemLocationMixin:IsBagAndSlot() return self.bagID ~= nil end
+    function ItemLocationMixin:IsEquipmentSlot() return self.equipmentSlotIndex ~= nil end
+    function ItemLocationMixin:IsValid() return self.bagID ~= nil or self.equipmentSlotIndex ~= nil end
+    function ItemLocationMixin:Clear() self.bagID, self.slotIndex, self.equipmentSlotIndex = nil, nil, nil end
+    ItemLocation = {
+      CreateEmpty = function() return CreateFromMixins(ItemLocationMixin) end,
+      CreateFromBagAndSlot = function(b, s) local l = CreateFromMixins(ItemLocationMixin) l:SetBagAndSlot(b, s) return l end,
+      CreateFromEquipmentSlot = function(s) local l = CreateFromMixins(ItemLocationMixin) l:SetEquipmentSlot(s) return l end,
+    }
+  end
+  TOOLTIP_DEFAULT_COLOR = TOOLTIP_DEFAULT_COLOR or (CreateColor and CreateColor(1, 1, 1))
+  TOOLTIP_DEFAULT_BACKGROUND_COLOR = TOOLTIP_DEFAULT_BACKGROUND_COLOR or (CreateColor and CreateColor(0.09, 0.09, 0.19))
+  if not LOCALIZED_CLASS_NAMES_MALE then
+    local m = { WARRIOR = 'Warrior', PALADIN = 'Paladin', HUNTER = 'Hunter', ROGUE = 'Rogue', PRIEST = 'Priest', DEATHKNIGHT = 'Death Knight', SHAMAN = 'Shaman', MAGE = 'Mage', WARLOCK = 'Warlock', MONK = 'Monk', DRUID = 'Druid', DEMONHUNTER = 'Demon Hunter', EVOKER = 'Evoker' }
+    LOCALIZED_CLASS_NAMES_MALE = m
+    LOCALIZED_CLASS_NAMES_FEMALE = LOCALIZED_CLASS_NAMES_FEMALE or m
+  end
+  InputUtil = InputUtil or {}
+  InputUtil.IsGamepadUIEnabled = InputUtil.IsGamepadUIEnabled or function() return false end
+  defNS('C_GamePad', 'IsEnabled', function() return false end)
+  defNS('C_GamePad', 'GetActiveDeviceID', function() return nil end)
+  def('IsGamepadUIEnabled', function() return false end)
+  def('CanAutoSetGamePadCursorControl', function() return false end)
+  Enum.SettingType = Enum.SettingType or { Boolean = 0, Numeric = 1, String = 2 }
+  Enum.ItemEnchantType = Enum.ItemEnchantType or { Permanent = 0, Temporary = 1 }
+  Enum.GameRule = Enum.GameRule or setmetatable({}, { __index = function(t, k) return 0 end })
+  do
+    local gsub = string.gsub
+    local function fix(r) return (gsub(r, '%%([^%d%%])', '%1')) end
+    string.gsub = function(s, p, r, n)
+      local ok, a, b = pcall(gsub, s, p, r, n)
+      if ok then return a, b end
+      if type(r) == 'string' and tostring(a):find("invalid use of '%%' in replacement string") then return gsub(s, p, fix(r), n) end
+      error(a, 2)
+    end
+  end
+end

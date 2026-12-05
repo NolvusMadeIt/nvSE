@@ -64,7 +64,7 @@ export class RunView {
     this.stopLoop();
     const o = this.o;
     const rt = new Runtime({
-      data: o.data, api: o.api, dir: o.dir, name: o.name, player: o.player, projectId: o.projectId,
+      data: o.data, api: o.api, dir: o.dir, name: o.name, player: o.player, projectId: o.projectId, game: o.game,
       uiScale: () => this.uiScale,
       screen: () => { const g = this.geometry(); return [g.uw, g.uh]; },
       onPrint: s => o.onPrint(s), onWarn: s => o.onWarn(s), onError: p => o.onError(p),
@@ -76,7 +76,7 @@ export class RunView {
     try {
       const blizz = [];
       for (const p of blizzPicks(o.uiFiles || [])) { const t = await o.readGame(p).catch(() => null); blizz.push({ name: p.split('/').pop(), text: t }); }
-      await rt.start({ tocText: o.tocText, read: o.read, blizz, saved: o.loadSaved() });
+      await rt.start({ tocText: o.tocText, read: o.read, readDep: o.readDep, blizz, saved: o.loadSaved() });
       this.status('Running ' + o.name);
     } catch (e) { console.error(e); o.onError({ file: null, line: 0, msg: 'Run mode could not start: ' + e.message, tb: '' }); this.status('Stopped'); return; }
     for (const r of rt.regs.values()) if (r.autoFocus && r.type === 'editbox' && rt.visible(r)) { rt.setFocus(r); break; }

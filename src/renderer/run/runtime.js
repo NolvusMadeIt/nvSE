@@ -6,7 +6,7 @@ import PRELUDE from './prelude.lua';
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
 const lc = s => String(s || '').toLowerCase();
 const TYPE_NAMES = { frame: 'Frame', button: 'Button', checkbutton: 'CheckButton', editbox: 'EditBox', slider: 'Slider', statusbar: 'StatusBar', scrollframe: 'ScrollFrame', cooldown: 'Cooldown', gametooltip: 'GameTooltip', model: 'Model', playermodel: 'PlayerModel', dressupmodel: 'DressUpModel', modelscene: 'ModelScene', messageframe: 'MessageFrame', scrollingmessageframe: 'ScrollingMessageFrame', simplehtml: 'SimpleHTML', colorselect: 'ColorSelect', minimap: 'Minimap', auracontainer: 'AuraContainer', texture: 'Texture', fontstring: 'FontString', line: 'Line', masktexture: 'MaskTexture', font: 'Font' };
-const BLIZZ_LUA = ['mixin.lua', 'tableutil.lua', 'functionutil.lua', 'mathutil.lua', 'color.lua', 'colorutil.lua', 'textureutil.lua', 'nineslice.lua', 'nineslicelayouts.lua', 'backdrop.lua', 'portraitframe.lua', 'shareduipaneltemplates.lua'];
+const BLIZZ_LUA = ["blizzard_sharedxmlbase/compat.lua", "blizzard_sharedxmlbase/errorutil.lua", "blizzard_sharedxmlbase/mixin.lua", "blizzard_sharedxmlbase/tableutil.lua", "blizzard_sharedxmlbase/enumutil.lua", "blizzard_sharedxmlbase/localeutil.lua", "blizzard_sharedxmlbase/functionutil.lua", "blizzard_sharedxmlbase/objectupdater.lua", "blizzard_sharedxmlbase/mathutil.lua", "blizzard_sharedxmlbase/exportutil.lua", "blizzard_sharedxmlbase/rectangle.lua", "blizzard_sharedxmlbase/textureutil.lua", "blizzard_sharedxmlbase/addonutil.lua", "blizzard_sharedxmlbase/flags.lua", "blizzard_sharedxmlbase/event.lua", "blizzard_sharedxmlbase/callbackregistry.lua", "blizzard_sharedxmlbase/callbackregistrant.lua", "blizzard_sharedxmlbase/globalcallbackregistry.lua", "blizzard_sharedxmlbase/cvarutil.lua", "blizzard_sharedxmlbase/templateinfocache.lua", "blizzard_sharedxmlbase/frameutil.lua", "blizzard_sharedxmlbase/framefactory.lua", "blizzard_sharedxmlbase/securetypes.lua", "blizzard_sharedxmlbase/proxyutil.lua", "blizzard_sharedxmlbase/pools.lua", "blizzard_sharedxmlbase/buttonstatebehavior.lua", "blizzard_sharedxmlbase/environmentutil.lua", "blizzard_sharedxmlbase/color.lua", "blizzard_sharedxmlbase/colorswatch.lua", "blizzard_sharedxmlbase/framewatcher.lua", "blizzard_sharedxmlbase/taggableobject.lua", "blizzard_sharedxmlbase/timedcallback.lua", "blizzard_sharedxmlbase/regionlayoutmanager.lua", "blizzard_sharedxmlbase/modelsceneutil.lua", "blizzard_sharedxmlbase/anchorutil.lua", "blizzard_sharedxmlbase/curveconstants.lua", "blizzard_sharedxmlbase/timerutil.lua", "blizzard_sharedxml/shared/localizationmachinery.lua", "blizzard_sharedxml/sharedconstants.lua", "blizzard_sharedxml/colorutil.lua", "blizzard_sharedxml/addonutil.lua", "blizzard_sharedxml/classcolors.lua", "blizzard_sharedxml/sharedcolorconstants.lua", "blizzard_sharedxml/linkutil.lua", "blizzard_sharedxml/interfaceutil.lua", "blizzard_sharedxml/unitutil.lua", "blizzard_sharedxml/accountutil.lua", "blizzard_sharedxml/gamerulesutil.lua", "blizzard_sharedxml/mainline/gamerulesutil.lua", "blizzard_sharedxml/formattingutil.lua", "blizzard_sharedxml/tabgroup.lua", "blizzard_sharedxml/smoothstatusbar.lua", "blizzard_sharedxml/predictedsetting.lua", "blizzard_sharedxml/secureutil.lua", "blizzard_sharedxml/timeutil.lua", "blizzard_sharedxml/benchmarkutil.lua", "blizzard_sharedxml/mainline/nineslicelayouts.lua", "blizzard_sharedxml/nineslice.lua", "blizzard_sharedxml/easingutil.lua", "blizzard_sharedxml/bindingutil.lua", "blizzard_sharedxml/inpututil.lua", "blizzard_sharedxml/eventutil.lua", "blizzard_sharedxml/regionutil.lua", "blizzard_sharedxml/sortutil.lua", "blizzard_sharedxml/gridlayoututil.lua", "blizzard_sharedxml/scriptanimationutil.lua", "blizzard_sharedxml/stringutil.lua", "blizzard_sharedxml/typeutil.lua", "blizzard_sharedxml/circularbuffer.lua", "blizzard_sharedxml/fontableframemixin.lua", "blizzard_sharedxml/spline.lua", "blizzard_sharedxml/layoutframe.lua", "blizzard_sharedxml/managedlayoutframe.lua", "blizzard_sharedxml/spacetofitlayoutframe.lua", "blizzard_sharedxml/scaletofitframe.lua", "blizzard_sharedxml/bulletpoint.lua", "blizzard_sharedxml/keycommand.lua", "blizzard_sharedxml/pixelutilsecure.lua", "blizzard_sharedxml/pixelutil.lua", "blizzard_sharedxml/tablebuilder.lua", "blizzard_sharedxml/shared/vaserrorlookup.lua", "blizzard_sharedxml/selectablebutton.lua", "blizzard_sharedxml/buttongroup.lua", "blizzard_sharedxml/shared/button/uibuttontemplate.lua", "blizzard_sharedxml/shared/button/threeslicebuttontemplate.lua", "blizzard_sharedxml/shared/button/iconbuttontemplate.lua", "blizzard_sharedxml/shared/frame/eventframe.lua", "blizzard_sharedxml/shared/frame/eventbutton.lua", "blizzard_sharedxml/shared/frame/eventscrollframe.lua", "blizzard_sharedxml/shared/frame/eventeditbox.lua", "blizzard_sharedxml/shared/frametemplate/ringedframetemplate.lua", "blizzard_sharedxml/scriptedanimations/scriptedanimationeffects.lua", "blizzard_sharedxml/scriptedanimations/scriptanimatedmodelsceneactor.lua", "blizzard_sharedxml/scriptedanimations/scriptanimatedeffectcontroller.lua", "blizzard_sharedxml/scriptedanimations/scriptanimatedmodelscene.lua", "blizzard_sharedxml/dataprovider.lua", "blizzard_sharedxml/indexrangedataprovider.lua", "blizzard_sharedxml/treelistdataprovider.lua", "blizzard_sharedxml/interpolator.lua", "blizzard_sharedxml/sequencer.lua", "blizzard_sharedxml/shared/slider/minimalslider.lua", "blizzard_sharedxml/shared/scroll/scrollutil.lua", "blizzard_sharedxml/shared/scroll/scrollcontroller.lua", "blizzard_sharedxml/shared/scroll/scrollboxpadding.lua", "blizzard_sharedxml/shared/scroll/scrollboxviewutil.lua", "blizzard_sharedxml/shared/scroll/scrollboxstride.lua", "blizzard_sharedxml/shared/scroll/scrollboxview.lua", "blizzard_sharedxml/shared/scroll/scrollboxlistview.lua", "blizzard_sharedxml/shared/scroll/scrollboxlinearview.lua", "blizzard_sharedxml/shared/scroll/scrollboxbiaxalview.lua", "blizzard_sharedxml/shared/scroll/scrollboxtreeview.lua", "blizzard_sharedxml/shared/scroll/scrollboxsequenceview.lua", "blizzard_sharedxml/shared/scroll/scrollboxgridview.lua", "blizzard_sharedxml/shared/scroll/scrollbox.lua", "blizzard_sharedxml/shared/scroll/scrollbar.lua", "blizzard_sharedxml/shared/scroll/scrolltemplates.lua", "blizzard_sharedxml/shared/scroll/trimscrollbar.lua", "blizzard_sharedxml/mainline/scroll/oribosscrollbar.lua", "blizzard_sharedxml/shared/scroll/minimalscrollbar.lua", "blizzard_sharedxml/shared/buttontray/buttontrayutil.lua", "blizzard_sharedxml/shared/buttontray/buttontray.lua", "blizzard_sharedxml/dump.lua", "blizzard_sharedxml/mixinutil.lua", "blizzard_sharedxml/debugbarmanager.lua", "blizzard_sharedxml/scrollabletabscontainer.lua", "blizzard_sharedxml/shared/tabsystem/tabsystemtemplates.lua", "blizzard_sharedxml/shared/tabsystem/tabsystemowner.lua", "blizzard_sharedxml/shared/selector/blizzard_selectorui.lua", "blizzard_sharedxml/shared/selector/blizzard_gridselectorui.lua", "blizzard_sharedxml/shared/selector/blizzard_scrollboxselector.lua", "blizzard_sharedxml/helptip.lua", "blizzard_sharedxml/scrollingmessageframe.lua", "blizzard_sharedxml/dropdowntogglebutton.lua", "blizzard_sharedxml/animationtemplates.lua", "blizzard_sharedxml/modelscenetemplates.lua", "blizzard_sharedxml/modelscenecontrolframe.lua", "blizzard_sharedxml/shared/modelscenecameras/cameraregistry.lua", "blizzard_sharedxml/shared/modelscenecameras/camerabasemixin.lua", "blizzard_sharedxml/shared/modelscenecameras/orbitcameramixin.lua", "blizzard_sharedxml/modelscenemixin.lua", "blizzard_sharedxml/modelsceneactormixin.lua", "blizzard_sharedxml/sharedtooltiptemplates.lua", "blizzard_sharedxml/loopingsoundeffect.lua", "blizzard_sharedxml/mainline/soundkitconstants.lua", "blizzard_sharedxml/propertybindingmixin.lua", "blizzard_sharedxml/propertybutton.lua", "blizzard_sharedxml/propertyfontstring.lua", "blizzard_sharedxml/propertyslider.lua", "blizzard_sharedxml/pingabletype.lua", "blizzard_sharedxml/blizzard_radialwheel.lua", "blizzard_sharedxml/shared/loadsystem/loadsystemtemplates.lua", "blizzard_sharedxml/mainline/scrolldefine.lua", "blizzard_sharedxml/securescrolltemplates.lua", "blizzard_sharedxml/secureuipaneltemplates.lua", "blizzard_sharedxml/spinner.lua", "blizzard_sharedxml/mainline/shareduipaneltemplates.lua", "blizzard_sharedxml/portraitframe.lua", "blizzard_sharedxml/mainline/sharedcollectionutil.lua", "blizzard_sharedxml/mainline/sharedcollectiontemplates.lua", "blizzard_sharedxml/custombindingbuttonmixin.lua", "blizzard_sharedxml/shared/tabs/minimaltab.lua", "blizzard_sharedxml/shared/button/uipanelbuttontemplates.lua", "blizzard_sharedxml/shared/dialog/dialogtemplates.lua", "blizzard_sharedxml/dialogutil.lua", "blizzard_sharedxml/shared/inputbox/inputboxtemplates.lua", "blizzard_sharedxml/sharedbasiccontrols.lua", "blizzard_sharedxml/mainline/uidropdownmenu.lua", "blizzard_sharedxml/mainline/uidropdownmenutemplates.lua", "blizzard_sharedxml/shared/frame/mainmenuframetemplates.lua", "blizzard_sharedxml/mainline/sound.lua", "blizzard_sharedxml/mainline/modelframes.lua", "blizzard_sharedxml/mainline/modelframemixin.lua", "blizzard_sharedxml/mainline/modelcontrolbuttonmixin.lua", "blizzard_sharedxml/modelpreviewframe.lua", "blizzard_sharedxml/charactermodelframemixin.lua", "blizzard_sharedxml/toolwindowownermixin.lua", "blizzard_sharedxml/alertframeintrinsic.lua", "blizzard_sharedxml/mainline/majorfactionrenownsharedtemplates.lua", "blizzard_sharedxml/hybridscrollframe.lua", "blizzard_sharedxml/shared/localization.lua", "blizzard_sharedxml/listtemplates.lua", "blizzard_sharedxml/moneyformatter.lua", "blizzard_sharedxml/marchingants.lua", "blizzard_sharedxml/backdrop.lua", "blizzard_sharedxmlgame/shared/localization.lua", "blizzard_sharedxmlgame/mainline/localization.lua", "blizzard_sharedxmlgame/tooltip/tooltiputil.lua", "blizzard_sharedxmlgame/tooltip/tooltipdatahandler.lua", "blizzard_sharedxmlgame/tooltip/tooltipdatarules.lua", "blizzard_sharedxmlgame/tooltip/tooltipcomparisonmanager.lua", "blizzard_sharedxmlgame/staticmodelinfo.lua", "blizzard_sharedxmlgame/dressupmodelframemixin.lua", "blizzard_sharedxmlgame/mainline/lootspecialization.lua", "blizzard_sharedxmlgame/compactunitframesconstants.lua", "blizzard_poibutton/poibuttonhighlightmanager.lua", "blizzard_poibutton/poibuttonutil.lua", "blizzard_poibutton/poibutton.lua", "blizzard_poibutton/poibuttonowner.lua", "blizzard_gametooltip/mainline/gametooltip.lua"];
 const HANDLER_ARGS = { OnEvent: 'self, event, ...', OnClick: 'self, button, down', OnUpdate: 'self, elapsed', OnEnter: 'self, motion', OnLeave: 'self, motion', OnMouseDown: 'self, button', OnMouseUp: 'self, button, upInside', OnMouseWheel: 'self, delta', OnKeyDown: 'self, key', OnKeyUp: 'self, key', OnChar: 'self, text', OnValueChanged: 'self, value, userInput', OnTextChanged: 'self, userInput', OnDragStart: 'self, button', OnDragStop: 'self', OnSizeChanged: 'self, width, height', OnVerticalScroll: 'self, offset', OnHorizontalScroll: 'self, offset', OnScrollRangeChanged: 'self, xrange, yrange', OnAttributeChanged: 'self, name, value', OnTooltipSetItem: 'self', OnHyperlinkClick: 'self, link, text, button', OnHyperlinkEnter: 'self, link, text', OnHyperlinkLeave: 'self', OnMinMaxChanged: 'self, min, max', OnEditFocusGained: 'self', OnEditFocusLost: 'self', OnEnterPressed: 'self', OnEscapePressed: 'self', OnTabPressed: 'self', OnSpacePressed: 'self', OnCursorChanged: 'self, x, y, w, h' };
 
 const FRAMEISH = t => !['texture', 'fontstring', 'line', 'masktexture', 'font'].includes(t);
@@ -19,6 +19,55 @@ const T = {
 };
 
 class LuaErr extends Error {}
+
+function lua51(code) {
+  let out = '', i = 0, last = '';
+  const n = code.length;
+  while (i < n) {
+    const c = code[i];
+    if (c === '-' && code[i + 1] === '-') {
+      const m = /^--\[(=*)\[/.exec(code.slice(i, i + 64));
+      if (m) { const end = code.indexOf(']' + m[1] + ']', i + m[0].length); const j = end < 0 ? n : end + m[1].length + 2; out += code.slice(i, j); i = j; continue; }
+      const e = code.indexOf('\n', i); const j = e < 0 ? n : e; out += code.slice(i, j); i = j; continue;
+    }
+    if (c === '[') {
+      const m = /^\[(=*)\[/.exec(code.slice(i, i + 64));
+      if (m) { const end = code.indexOf(']' + m[1] + ']', i + m[0].length); const j = end < 0 ? n : end + m[1].length + 2; out += code.slice(i, j); i = j; continue; }
+    }
+    if (c === '"' || c === "'") {
+      out += c; i++;
+      while (i < n && code[i] !== c && code[i] !== '\n') {
+        if (code[i] === '\\') {
+          const d = code[i + 1];
+          if (d !== undefined && /[abfnrtv\\"'\n\r0-9]/.test(d)) { out += '\\' + d; i += 2; }
+          else if (d !== undefined) { out += d; i += 2; }
+          else { out += '\\'; i++; }
+        } else { out += code[i]; i++; }
+      }
+      if (i < n) { out += code[i]; i++; }
+      last = '"';
+      continue;
+    }
+    if (/[A-Za-z_]/.test(c)) {
+      const w = /^[A-Za-z_][A-Za-z0-9_]*/.exec(code.slice(i, i + 256))[0];
+      i += w.length;
+      if (w === 'goto') {
+        let k = i; while (k < n && /\s/.test(code[k])) k++;
+        const nx = code[k] || '', nx2 = code[k + 1] || '';
+        if (last === '.') { out = out.replace(/\.\s*$/, ''); out += '["goto"]'; }
+        else if (last === ':') out += w;
+        else if (/[A-Za-z_]/.test(nx)) out += w;
+        else if (nx === '=' && nx2 !== '=') out += /[{,;]/.test(last) ? '["goto"]' : '_G["goto"]';
+        else out += 'goto_';
+      } else out += w;
+      last = 'w';
+      continue;
+    }
+    if (!/\s/.test(c)) last = c;
+    out += c; i++;
+  }
+  return out;
+}
 
 export class Runtime {
   constructor(opts) {
@@ -124,7 +173,9 @@ export class Runtime {
   runChunk(code, chunk, args = [], quiet = false) {
     const L = this.L;
     const top = lua.lua_gettop(L);
-    const st = lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring(chunk));
+    code = String(code).replace(/^\uFEFF/, '');
+    let st = lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring(chunk));
+    if (st !== lua.LUA_OK && /invalid escape sequence|'goto'/.test(lua.lua_tojsstring(L, -1))) { lua.lua_settop(L, top); st = lauxlib.luaL_loadbuffer(L, to_luastring(lua51(code)), null, to_luastring(chunk)); }
     if (st !== lua.LUA_OK) { const m = lua.lua_tojsstring(L, -1); lua.lua_settop(L, top); if (!quiet) this.error(m, ''); return false; }
     lua.lua_getglobal(L, to_luastring('WD_safe'));
     lua.lua_insert(L, -2);

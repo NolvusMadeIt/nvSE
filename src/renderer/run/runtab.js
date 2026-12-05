@@ -10,7 +10,9 @@ export async function runAddon(X) {
   if (!S.data || !S.api) return toast('Connect your game in Settings first. Run mode uses your game\'s own art and API.', true);
   const tocPath = X.findToc();
   if (!tocPath) return toast('This folder has no .toc file, so there is nothing to run.', true);
-  const name = base(tocPath).replace(/\.toc$/i, '');
+  const folder = base(S.project.replace(/[\\/]+$/, ''));
+  const tocBase = base(tocPath).replace(/\.toc$/i, '');
+  const name = tocBase.toLowerCase().startsWith(folder.toLowerCase()) ? folder : tocBase.replace(/_(mainline|standard|camelot|forever|vanilla|classic|tbc|bcc|wrath|wotlkc|cata|mists)$/i, '');
   const key = 'run://' + name;
   const sep = S.project.includes('\\') ? '\\' : '/';
   const root = S.project.replace(/[\\/]+$/, '');
@@ -20,6 +22,15 @@ export async function runAddon(X) {
     const open = [...S.files.keys()].find(k => k.toLowerCase() === p.toLowerCase());
     if (open && S.files.get(open).model) return S.files.get(open).model.getValue();
     return wd.project.read(p);
+  };
+  const addonsDir = await wd.wow.addonsDir().catch(() => null);
+  const parent = root.slice(0, Math.max(root.lastIndexOf('\\'), root.lastIndexOf('/')));
+  const readDep = async (dep, rel) => {
+    const r = rel.replace(/[\\/]/g, sep);
+    for (const b of [parent, addonsDir].filter(Boolean)) {
+      try { const t = await wd.project.read(b + sep + dep + sep + r); if (t != null) return t; } catch { void 0; }
+    }
+    return null;
   };
   if (!uiFilesCache) uiFilesCache = await wd.wow.uiFiles(['.lua']).catch(() => []);
   const svKey = 'wd.run.sv.' + root.toLowerCase();
@@ -32,11 +43,16 @@ export async function runAddon(X) {
   if (f.view) f.view.dispose();
   f.host.innerHTML = '';
   clearRunProblems();
-  const tocText = await read(base(tocPath));
+  const game = ({ wow: 'Standard', wowf: 'Camelot', wowt: 'Standard', wow_beta: 'Standard', wow_classic: 'Mists', wow_classic_ptr: 'Mists', wow_classic_era: 'Vanilla', wow_anniversary: 'TBC' })[S.settings.product] || 'Standard';
+  const sufs = ({ Camelot: ['_Camelot', '_Forever', '_Mainline'], Standard: ['_Standard', '_Mainline'], Mists: ['_Mists', '_Classic'], Vanilla: ['_Vanilla', '_Classic'], TBC: ['_TBC', '_BCC', '_Classic'] })[game] || [];
+  let tocText = null;
+  for (const suf of [...sufs, '']) { try { tocText = await read(name + suf + '.toc'); } catch { tocText = null; } if (tocText != null) break; }
+  if (tocText == null) tocText = await read(base(tocPath));
   f.view = new RunView(f.host, {
     data: S.data, api: S.api, dir: S.project, name, resolutions: RESOLUTIONS, res: [1920, 1080],
     player: S.settings.runPlayer || null,
-    tocText, read,
+    game,
+    tocText, read, readDep,
     uiFiles: uiFilesCache,
     readGame: p => wd.wow.readText(p),
     loadSaved: () => localStorage.getItem(svKey) || '',

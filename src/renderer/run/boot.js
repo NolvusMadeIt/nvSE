@@ -1,6 +1,7 @@
 import * as fengari from 'fengari';
 import { Runtime, T, PRELUDE, BLIZZ_LUA, TYPE_NAMES } from './runtime.js';
 import STANDINS from './standins.lua';
+import GLOBALSTRINGS from './globalstrings.lua';
 import { makeMethods } from './methods.js';
 import { buildRegion, walk } from '../ui/engine.js';
 
@@ -72,8 +73,8 @@ P.natives = function () {
     const d = { name: p.name || 'Tester', realm: p.realm || 'Dalaran', class: cls, classID: c[0], className: c[1], race: p.race || 'Orc', raceFile: p.raceFile || 'Orc', raceID: p.raceID || 2, level: p.level || 80, faction: p.faction || 'Horde' };
     return d[f];
   });
-  this.fn('meta', (a, k) => (lc(a) === lc(this.o.name) ? this.toc[lc(k)] : undefined));
-  this.fn('isLoaded', a => lc(a) === lc(this.o.name) || /^blizzard_/i.test(String(a)));
+  this.fn('meta', (a, k) => { const t = lc(a) === lc(this.o.name) ? this.toc : (this.depTocs && this.depTocs.get(lc(a))); return t ? t[lc(k)] : undefined; });
+  this.fn('isLoaded', a => lc(a) === lc(this.o.name) || !!(this.depTocs && this.depTocs.has(lc(a))) || /^blizzard_/i.test(String(a)));
   this.fn('addonName', () => this.o.name);
   this.fn('projectId', () => this.o.projectId || 1);
   this.fn('atlas', n => { const a = this.data.atlas[lc(n)]; if (!a) return undefined; const nl = a.l > 1 || a.r > 1 ? a.tw : 1, nt = a.t > 1 || a.b > 1 ? a.th : 1; return { width: a.w, height: a.h, rawSize: { x: a.w, y: a.h }, leftTexCoord: a.l / nl, rightTexCoord: a.r / nl, topTexCoord: a.t / nt, bottomTexCoord: a.b / nt, tilesHorizontally: false, tilesVertically: false, file: a.file, filename: String(a.file) }; });
@@ -102,15 +103,52 @@ P.click = function (r, button, down) {
 
 P.fire = function (ev, ...args) { return this.callLua('WD_event', ev, ...args)[0] || 0; };
 
+const GAME_TYPES = ['standard', 'forever', 'camelot', 'plunderstorm', 'wowhack', 'mainline', 'classic', 'vanilla', 'tbc', 'wrath', 'cata', 'mists', 'wowlabs'];
+P.tocSuffixes = function () {
+  const g = String(this.o.game || 'Camelot').toLowerCase();
+  const m = { camelot: ['_Camelot', '_Forever', '_Mainline'], forever: ['_Camelot', '_Forever', '_Mainline'], standard: ['_Standard', '_Mainline'], mists: ['_Mists', '_Classic'], vanilla: ['_Vanilla', '_Classic'], tbc: ['_TBC', '_BCC', '_Classic'], wrath: ['_Wrath', '_WOTLKC', '_Classic'], cata: ['_Cata', '_Classic'] };
+  return [...(m[g] || []), ''];
+};
+P.pickToc = async function (readFn, name) {
+  for (const suf of this.tocSuffixes()) { let t = null; try { t = await readFn(name + suf + '.toc'); } catch { t = null; } if (t != null) return t; }
+  return null;
+};
+P.tocEnv = function () {
+  const game = this.o.game || 'Standard';
+  const g = game.toLowerCase();
+  const classic = ['vanilla', 'tbc', 'wrath', 'cata', 'mists'].includes(g);
+  const types = new Set([g, classic ? 'classic' : 'mainline']);
+  if (g === 'camelot') types.add('forever');
+  return { game, family: classic ? 'Classic' : 'Mainline', locale: this.o.locale || 'enUS', types };
+};
+P.tocLine = function (line) {
+  const env = this.tocEnv();
+  let ok = true;
+  const out = line.replace(/\[\s*(\w+)(?:\s+([^\]]*))?\]/g, (all, k, v) => {
+    const key = k.toLowerCase();
+    const list = (v || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    if (key === 'family') return env.family;
+    if (key === 'game') return env.game;
+    if (key === 'textlocale' || key === 'regionaltextlocale') return env.locale;
+    if (key === 'allowloadgametype') { const known = list.filter(x => GAME_TYPES.includes(x)); if (known.length && !known.some(x => env.types.has(x))) ok = false; return ''; }
+    if (key === 'excludeloadgametype') { if (list.some(x => env.types.has(x))) ok = false; return ''; }
+    if (key === 'allowloadtextlocale') { if (list.length && !list.includes(env.locale.toLowerCase())) ok = false; return ''; }
+    if (key === 'excludeloadtextlocale') { if (list.includes(env.locale.toLowerCase())) ok = false; return ''; }
+    if (key === 'allowload') { if (list.length && !list.some(x => x === 'game' || x === 'both')) ok = false; return ''; }
+    return all;
+  });
+  return ok ? out.trim() : null;
+};
 P.parseToc = function (text) {
   const toc = {}, files = [];
-  for (const raw of String(text || '').split(/\r?\n/)) {
+  for (const raw of String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     const m = /^##\s*([^:]+):\s*(.*)$/.exec(line);
-    if (m) { toc[lc(m[1].trim())] = m[2].trim(); continue; }
+    if (m) { const v = this.tocLine(m[2]); if (v != null) toc[lc(m[1].trim())] = v; continue; }
     if (line.startsWith('#')) continue;
-    files.push(line.replace(/\[[^\]]*\]/g, '').trim());
+    const f = this.tocLine(line);
+    if (f) files.push(f);
   }
   return { toc, files };
 };
@@ -173,6 +211,7 @@ P.makeUIParent = function () {
 
 P.loadXml = async function (rel, text, read) {
   text = text.replace(/^\uFEFF/, '');
+  text = text.replace(/<[A-Za-z][^>]*>/g, tag => tag.replace(/\s([A-Za-z_][\w.-]*):[\w.-]+\s*=\s*("[^"]*"|'[^']*')/g, (m, pre) => (pre === 'xmlns' || new RegExp('xmlns:' + pre + '\\s*=').test(text)) ? m : ''));
   const doc = new DOMParser().parseFromString(text, 'text/xml');
   if (doc.querySelector('parsererror')) { const pe = doc.querySelector('parsererror'); const lm = /line (\d+)/i.exec(pe.textContent); this.error(rel + ':' + (lm ? lm[1] : 1) + ': XML error: ' + pe.textContent.split('\n')[0], ''); return; }
   doc._wdSrc = text; doc._wdFile = rel;
@@ -187,7 +226,7 @@ P.loadXml = async function (rel, text, read) {
       else if (tag === 'Script' && el.textContent.trim()) {
         const idx = text.indexOf(el.textContent);
         const line = idx >= 0 ? text.slice(0, idx).split('\n').length : 1;
-        this.runChunk('\n'.repeat(line - 1) + el.textContent, '@' + rel, [this.o.name, this.ns]);
+        this.runChunk('\n'.repeat(line - 1) + el.textContent, '@' + rel, [this.curName || this.o.name, this.curNs || this.ns]);
       }
       continue;
     }
@@ -201,12 +240,12 @@ P.loadFile = async function (rel, read) {
   rel = rel.replace(/\\/g, '/').replace(/^\.\//, '');
   let text;
   try { text = await read(rel); } catch { text = null; }
-  if (text == null) { this.error(rel + ':0: file listed but not found', ''); return; }
-  if (/\.lua$/i.test(rel)) this.runChunk(text, '@' + rel, [this.o.name, this.ns]);
+  if (text == null) { this.warn(rel + ': file listed but not found, skipped like the game does'); return; }
+  if (/\.lua$/i.test(rel)) this.runChunk(text, '@' + (this.curPrefix || '') + rel, [this.curName || this.o.name, this.curNs || this.ns]);
   else if (/\.xml$/i.test(rel)) await this.loadXml(rel, text, read);
 };
 
-P.start = async function ({ tocText, read, blizz, saved }) {
+P.start = async function ({ tocText, read, readDep, blizz, saved }) {
   const L = this.L;
   this.natives();
   const st = lauxlib.luaL_loadbuffer(L, to_luastring(PRELUDE), null, to_luastring('=prelude'));
@@ -214,6 +253,7 @@ P.start = async function ({ tocText, read, blizz, saved }) {
   lua.lua_rotate(L, -2, 1);
   if (lua.lua_pcall(L, 1, 0, 0) !== lua.LUA_OK) throw new Error('prelude: ' + lua.lua_tojsstring(L, -1));
   this.enums();
+  this.runChunk(GLOBALSTRINGS, '=GlobalStrings', [], true);
   for (const b of blizz || []) if (b.text) this.runChunk(b.text, '@' + b.name, [], true);
   this.callLua('WD_after');
   this.apiDefaults();
@@ -229,6 +269,36 @@ P.start = async function ({ tocText, read, blizz, saved }) {
   this.callLua('WD_tooltip', gt);
   this.svNames = [...(toc.savedvariables || '').split(','), ...(toc.savedvariablespercharacter || '').split(',')].map(s => s.trim()).filter(Boolean);
   if (saved) this.runChunk(saved, '=SavedVariables', [], false);
+  this.depTocs = new Map();
+  const depNames = t => [t.dependencies, t.requireddeps, t.optionaldeps, ...Object.keys(t).filter(k => /^dep/.test(k)).map(k => t[k])].filter(Boolean).join(',').split(',').map(x => x.trim()).filter(Boolean);
+  const loadDep = async (dep, chain) => {
+    const key = lc(dep);
+    if (key === lc(this.o.name) || this.depTocs.has(key) || chain.has(key) || /^blizzard_/.test(key) || !readDep) return;
+    let tt = null;
+    tt = await this.pickToc(rel => readDep(dep, rel), dep);
+    if (tt == null) return;
+    const parsed = this.parseToc(tt);
+    const next = new Set(chain); next.add(key);
+    for (const d of depNames(parsed.toc)) await loadDep(d, next);
+    if (this.depTocs.has(key)) return;
+    this.depTocs.set(key, parsed.toc);
+    lua.lua_newtable(L);
+    const ns = { _ref: lauxlib.luaL_ref(L, lua.LUA_REGISTRYINDEX) };
+    this.curName = dep; this.curNs = ns; this.curPrefix = dep + '/';
+    const rd = rel => readDep(dep, rel);
+    const sv = [...(parsed.toc.savedvariables || '').split(','), ...(parsed.toc.savedvariablespercharacter || '').split(',')].map(x => x.trim()).filter(Boolean);
+    for (const f of parsed.files) await this.loadFile(f, rd);
+    this.curName = null; this.curNs = null; this.curPrefix = null;
+    this.depSV = (this.depSV || []).concat(sv);
+    this.fire('ADDON_LOADED', dep);
+  };
+  for (const d of depNames(toc)) await loadDep(d, new Set());
+  const reqNames = t => [t.dependencies, t.requireddeps, ...Object.keys(t).filter(k => /^dep/.test(k)).map(k => t[k])].filter(Boolean).join(',').split(',').map(x => x.trim()).filter(Boolean);
+  const missing = reqNames(toc).filter(d => !/^blizzard_/i.test(d) && !this.depTocs.has(lc(d)));
+  if (missing.length) {
+    this.error(this.o.name + ' needs ' + missing.join(', ') + ', which ' + (missing.length > 1 ? 'are' : 'is') + ' not in your AddOns folder. The game will not load this addon without ' + (missing.length > 1 ? 'them' : 'it') + '.', '');
+    this.loaded = true; this.changed(); return;
+  }
   for (const f of files) await this.loadFile(f, read);
   this.loaded = true;
   this.fire('ADDON_LOADED', this.o.name);
@@ -248,15 +318,8 @@ P.savedText = function () {
 P.tick = function (dt) { this.callLua('WD_tick', dt); if (this._sizeQ && this._sizeQ.size) { const q = [...this._sizeQ]; this._sizeQ.clear(); for (const r of q) { const g = this.rect(r); this.callLua('WD_fire', r.id, 'OnSizeChanged', g.r - g.l, g.b - g.t); } } };
 
 export function blizzPicks(paths) {
-  const out = [];
-  for (const base of BLIZZ_LUA) {
-    const c = paths.filter(p => new RegExp('/blizzard_sharedxml(base)?/((mainline|shared)/)?' + base.replace('.', '\\.') + '$').test(p));
-    const rank = p => (p.includes('blizzard_sharedxmlbase/') ? 0 : 3) + (p.includes('/shared/') ? 1 : p.includes('/mainline/') ? 2 : 0);
-    const seen = new Set();
-    c.sort((a, b) => rank(a) - rank(b));
-    for (const p of c) { const k = p; if (seen.has(k)) continue; seen.add(k); out.push(p); }
-  }
-  return out;
+  const have = new Set(paths);
+  return BLIZZ_LUA.map(p => 'interface/addons/' + p).filter(p => have.has(p));
 }
 
 export { Runtime };
