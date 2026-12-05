@@ -1,0 +1,54 @@
+{
+  "name": "vs-wow-developer",
+  "version": "1.0.0",
+  "description": "VS: WoW Developer",
+  "main": "src/main/main.js",
+  "scripts": {
+    "build": "node scripts/build.mjs --prod",
+    "start": "node scripts/build.mjs && electron .",
+    "dist": "node scripts/build.mjs --prod && electron-builder --win zip --x64"
+  },
+  "keywords": [],
+  "author": "TankyShrimp",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "luaparse": "^0.3.1",
+    "monaco-editor": "^0.52.2"
+  },
+  "productName": "VS: WoW Developer",
+  "build": {
+    "appId": "com.tankyshrimp.vswowdeveloper",
+    "productName": "VS: WoW Developer",
+    "executableName": "VS WoW Developer",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/main/**",
+      "dist/**",
+      "package.json",
+      "!dist/*.map",
+      "assets/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "assets/listfile.csv",
+        "to": "listfile.csv"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "zip"
+      ],
+      "icon": "assets/icon.png",
+      "signAndEditExecutable": false
+    }
+  }
+}
