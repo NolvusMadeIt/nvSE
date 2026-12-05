@@ -117,13 +117,15 @@ function accountMenu(e) {
 async function signOut() { await X.wd.github.signOut(); await renderAccount(); X.toast('Signed out of GitHub.'); X.renderSide(); }
 export async function signIn() {
   const { h, wd, modal, toast } = X;
+  const ok = await confirmBox('nvSE', 'nvSE wants to sign in using GitHub.', 'Allow');
+  if (!ok) return false;
   let info;
   try { info = await wd.github.startSignIn(); } catch (e) { toast('GitHub sign-in: ' + e.message, true); return false; }
   const status = h('div', { class: 'note' }, 'Waiting for you to approve in your browser…');
   const p = modal('Sign in to GitHub', [
-    h('div', { class: 'note' }, 'Your browser opened github.com/login/device. Enter this code there and approve nvSE.'),
     h('div', { class: 'devcode' }, info.code),
-    h('div', { class: 'btnrow' }, h('button', { onclick: () => { navigator.clipboard.writeText(info.code); toast('Code copied.'); } }, 'Copy code'), h('button', { onclick: () => wd.app.openExternal(info.url) }, 'Open GitHub again')),
+    h('div', { class: 'note' }, 'To finish authenticating, navigate to GitHub and paste in the above one-time code.'),
+    h('div', { class: 'btnrow' }, h('button', { class: 'primary', onclick: () => { navigator.clipboard.writeText(info.code); wd.app.openExternal(info.url); } }, 'Copy & Continue to GitHub')),
     status], [{ label: 'Cancel', value: false, run: () => { wd.github.cancelSignIn(); } }]);
   wd.github.finishSignIn().then(async acc => {
     closeModals();

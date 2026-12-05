@@ -2,7 +2,7 @@ const { app, safeStorage, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const CLIENT_ID = process.env.VSWD_GITHUB_CLIENT_ID || '__CLIENT_ID__';
+const CLIENT_ID = process.env.VSWD_GITHUB_CLIENT_ID || 'Ov23liU6JwKZ2L1V3Pdk';
 const SCOPES = 'repo gist read:user user:email read:org project workflow delete_repo';
 const file = () => path.join(app.getPath('userData'), 'github.dat');
 let session = null;
@@ -70,7 +70,6 @@ async function startSignIn() {
   const d = await r.json();
   if (!d.device_code) throw new Error(d.error_description || 'GitHub sign-in could not start.');
   pending = { ...d, cancelled: false };
-  shell.openExternal(d.verification_uri);
   return { code: d.user_code, url: d.verification_uri, expires: d.expires_in };
 }
 async function finishSignIn() {
