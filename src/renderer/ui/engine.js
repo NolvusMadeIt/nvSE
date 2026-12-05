@@ -23,9 +23,9 @@ export class GameData {
     this.localDir = null;
   }
 
-  addXml(text, source, priority = 0) {
-    let doc;
-    try { doc = new DOMParser().parseFromString(text.replace(/^\uFEFF/, ''), 'text/xml'); } catch (e) { return 0; }
+  addXml(text, source, priority = 0, given = null) {
+    let doc = given;
+    if (!doc) try { doc = new DOMParser().parseFromString(text.replace(/^\uFEFF/, ''), 'text/xml'); } catch (e) { return 0; }
     if (doc.getElementsByTagName('parsererror').length) return 0;
     let n = 0;
     const visit = el => {
@@ -288,7 +288,7 @@ export function buildRegion(el, parent, data, opts = {}) {
     r.ButtonText.text = r.text;
     if (r.NormalFont && !r.ButtonText.attrs.inherits) r.ButtonText.font = data.fontInfo(r.NormalFont) || r.ButtonText.font;
   }
-  if (r.keyValues.layoutType && data.nineSlice[r.keyValues.layoutType]) applyNineSlice(r, data.nineSlice[r.keyValues.layoutType], data);
+  if (r.keyValues.layoutType && data.nineSlice[r.keyValues.layoutType] && !(r.children || []).some(c => c.parentKey === 'NineSlice')) applyNineSlice(r, data.nineSlice[r.keyValues.layoutType], data);
   else if (r.parentKey === 'NineSlice' && r.parent && r.parent.keyValues.layoutType && data.nineSlice[r.parent.keyValues.layoutType]) applyNineSlice(r, data.nineSlice[r.parent.keyValues.layoutType], data);
   return r;
 }
@@ -366,6 +366,7 @@ function applyNineSlice(frame, layout, data) {
     const e = doc.createElement('Texture');
     const reg = buildRegion(e, frame, data, {});
     reg.synthetic = true;
+    reg.parentKey = name;
     reg.layer = (pl.layer || frame.keyValues.layoutTextureLayer || 'BORDER').toUpperCase();
     reg.subLevel = pl.subLevel || 0;
     reg.atlas = pl.atlas;

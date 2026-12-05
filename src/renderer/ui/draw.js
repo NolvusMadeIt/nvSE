@@ -83,6 +83,20 @@ function drawTexture(ctx, reg, rect, data, k, alpha) {
     return;
   }
   if (src.pending) { ctx.restore(); return; }
+  if (reg.tc8) {
+    const q = reg.tc8;
+    const t8 = tinted({ img: src.img, x: src.x, y: src.y, w: src.w, h: src.h }, reg.color, reg.desaturated);
+    const pat = ctx.createPattern(t8.canvas, 'repeat');
+    const u = v => v * t8.w, v_ = v => v * t8.h;
+    const ax = u(q[0]), ay = v_(q[1]), bx = u(q[4]), by = v_(q[5]), cx = u(q[2]), cy = v_(q[3]);
+    const m1 = new DOMMatrix([bx - ax, by - ay, cx - ax, cy - ay, ax, ay]);
+    const inv = m1.inverse();
+    const m2 = new DOMMatrix([W, 0, 0, H, x0, y0]).multiply(inv);
+    pat.setTransform(m2);
+    ctx.fillStyle = pat; ctx.fillRect(x0, y0, W, H);
+    ctx.restore();
+    return;
+  }
   let [cl, cr, ct, cb] = reg.texCoords || [0, 1, 0, 1];
   const flipX = cl > cr, flipY = ct > cb;
   if (flipX) [cl, cr] = [cr, cl];
@@ -201,7 +215,7 @@ export function regionVisible(reg, f, state) {
   if (s === 'NormalTexture') return !(pressed && f.PushedTexture) && !(disabled && f.DisabledTexture);
   if (s === 'PushedTexture') return pressed && !disabled;
   if (s === 'DisabledTexture') return disabled;
-  if (s === 'HighlightTexture') return hover && !disabled;
+  if (s === 'HighlightTexture') return (hover || f.lockHi) && !disabled;
   if (s === 'CheckedTexture') return checked && !disabled;
   if (s === 'DisabledCheckedTexture') return checked && disabled;
   return true;
@@ -217,6 +231,7 @@ export function render(ctx, roots, data, opts) {
   for (const f of frames) {
     if (!f._visible && !(state.showHidden && f.owned)) continue;
     const fr = lay.rect(f);
+    if (opts.run && f.parent && fr.unanchored) continue;
     ctx.save();
     let c = f._clip;
     while (c) { const cr = lay.rect(c); ctx.beginPath(); ctx.rect(cr.l * k, cr.t * k, (cr.r - cr.l) * k, (cr.b - cr.t) * k); ctx.clip(); c = c._clip; }
@@ -224,14 +239,20 @@ export function render(ctx, roots, data, opts) {
     for (const reg of sortedRegions(f)) {
       if (!regionVisible(reg, f, state)) continue;
       const rr = lay.rect(reg);
+      if (opts.run && rr.unanchored) continue;
       let r = rr;
       if (reg.special === 'ButtonText' && state.pressed === f) r = { l: rr.l + 1.5, r: rr.r + 1.5, t: rr.t + 1.5, b: rr.b + 1.5 };
       if (reg.kind === 'fontstring') drawText(ctx, reg, r, data, k, f._alpha * reg.alpha);
       else drawTexture(ctx, reg, r, data, k, f._alpha * reg.alpha);
     }
+    if (f.type === 'editbox' && opts.run && state.focus === f && Math.floor(performance.now() / 500) % 2 === 0) {
+      ctx.save(); ctx.font = fontCss(data.fontInfo(f.editFontObj) || { height: 12 }, data, k);
+      const tw = ctx.measureText(String(f.attrs.text || '')).width;
+      ctx.fillStyle = '#fff'; ctx.fillRect(fr.l * k + editInsets(f)[0] * k + tw, (fr.t + (fr.b - fr.t) / 2 - 6) * k, Math.max(1, k), 12 * k); ctx.restore();
+    }
     if (f.type === 'editbox' && f.attrs.text) {
       const pseudo = { text: f.attrs.text, font: data.fontInfo(f.editFontObj) || { height: 12, color: [1, 1, 1, 1] }, justifyH: 'LEFT', justifyV: 'MIDDLE', wordwrap: false };
-      drawText(ctx, pseudo, { l: fr.l + 4, r: fr.r - 4, t: fr.t, b: fr.b }, data, k, f._alpha);
+      const ti = editInsets(f); drawText(ctx, pseudo, { l: fr.l + ti[0], r: fr.r - ti[1], t: fr.t + ti[2], b: fr.b - ti[3] }, data, k, f._alpha);
     }
     if (f.owned && MODEL_TYPES.has(f.type) && f.el) {
       const kv = Array.from(f.el.getElementsByTagName('KeyValue')).find(x => x.getAttribute('key') === 'creatureID');
@@ -259,4 +280,18 @@ export function hitTest(lay, frames, x, y, filter) {
     if (x >= r.l && x <= r.r && y >= r.t && y <= r.b) return f;
   }
   return null;
+}
+
+function editInsets(f) {
+  if (f.textInsets) return f.textInsets;
+  if (f._xmlInsets === undefined) {
+    let v = null;
+    let el = f.el;
+    const find = e => e && Array.from(e.children || []).find(x => x.tagName === 'TextInsets');
+    let ti = find(el);
+    if (!ti && f.inherits) for (const t of f.inherits) { ti = find(t); if (ti) break; }
+    if (ti) { const g = (n) => { const a = ti.getAttribute(n); if (a != null) return +a; const ab = ti.querySelector('AbsInset'); return ab && ab.getAttribute(n) != null ? +ab.getAttribute(n) : 0; }; v = [g('left'), g('right'), g('top'), g('bottom')]; }
+    f._xmlInsets = v;
+  }
+  return f._xmlInsets || [4, 4, 0, 0];
 }

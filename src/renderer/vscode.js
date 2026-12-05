@@ -76,8 +76,12 @@ export function buildSecondary() {
   window.addEventListener('wd:log', e => { OUT.push(new Date().toLocaleTimeString() + '  ' + e.detail); if (OUT.length > 500) OUT.shift(); if (L.panel && L.bpTab === 'output') renderPanel(); });
 }
 
+const RUNP = [];
+export function runProblem(p) { RUNP.push(p); if (RUNP.length > 300) RUNP.shift(); if (!X) return; if (!L.panel || L.bpTab !== 'problems') { L.bpTab = 'problems'; toggle('panel', true); } renderPanel(); }
+export function clearRunProblems() { RUNP.length = 0; if (X && L.panel) renderPanel(); }
+export function runLog(s) { window.dispatchEvent(new CustomEvent('wd:log', { detail: '[run] ' + s })); }
 function updateProblemCount() {
-  const n = X.monaco.editor.getModelMarkers({}).length;
+  const n = X.monaco.editor.getModelMarkers({}).length + RUNP.length;
   const c = document.getElementById('bp-count'); if (c) c.textContent = n ? String(n) : '';
 }
 function renderPanel() {
@@ -87,7 +91,14 @@ function renderPanel() {
   updateProblemCount();
   if (L.bpTab === 'output') { b.append(h('pre', { class: 'bp-out' }, OUT.join('\n'))); b.scrollTop = b.scrollHeight; return; }
   const ms = X.monaco.editor.getModelMarkers({});
-  if (!ms.length) { b.append(h('div', { class: 'bp-none' }, 'No problems have been detected in the workspace.')); return; }
+  if (RUNP.length) {
+    b.append(h('div', { class: 'bp-file' }, ci('chevron-down'), h('span', { class: 'nm' }, 'Run mode'), h('span', { class: 'ty' }, 'errors from the running addon'), h('span', { class: 'bp-badge' }, String(RUNP.length))));
+    for (const r of RUNP) {
+      const full = r.file && X.S.project ? X.S.project.replace(/[\\/]+$/, '') + (X.S.project.includes('\\') ? '\\' : '/') + r.file.replace(/^@/, '').replace(/[\\/]/g, X.S.project.includes('\\') ? '\\' : '/') : null;
+      b.append(h('div', { class: 'bp-row', title: r.tb || '', onclick: () => { if (full && r.line) goTo(full, r.line, 1); } }, ci('error', 'err'), h('span', {}, r.msg), h('span', { class: 'ty' }, r.file ? '[' + r.file + (r.line ? ', Ln ' + r.line : '') + ']' : '')));
+    }
+  }
+  if (!ms.length && !RUNP.length) { b.append(h('div', { class: 'bp-none' }, 'No problems have been detected in the workspace.')); return; }
   const by = new Map(); for (const m of ms) { const k = m.resource.fsPath || m.resource.path; if (!by.has(k)) by.set(k, []); by.get(k).push(m); }
   for (const [p, list] of by) {
     b.append(h('div', { class: 'bp-file' }, ci('chevron-down'), h('span', { class: 'nm' }, X.base(p)), h('span', { class: 'ty' }, p), h('span', { class: 'bp-badge' }, String(list.length))));
@@ -294,7 +305,8 @@ function registerVSCodeCommands() {
   cmd('view.problems', 'Problems', () => { L.bpTab = 'problems'; toggle('panel', true); }, 'Ctrl+Shift+M');
   cmd('view.output', 'Output', () => { L.bpTab = 'output'; toggle('panel', true); }, 'Ctrl+Shift+U');
   cmd('view.github', 'GitHub', () => X.openGithub());
-  const keys = { 'ctrl+shift+p': 'workbench.showCommands', 'f1': 'workbench.showCommands', 'ctrl+r': 'file.openRecent', 'ctrl+o': 'file.openFile', 'ctrl+alt+b': 'view.togglePreview', 'ctrl+b': 'view.toggleSide', 'ctrl+j': 'view.togglePanel', 'ctrl+shift+m': 'view.problems', 'ctrl+shift+u': 'view.output' };
+  cmd('run.addon', 'Run Addon', () => X.runAddon(), 'Ctrl+F5');
+  const keys = { 'ctrl+shift+p': 'workbench.showCommands', 'f1': 'workbench.showCommands', 'ctrl+r': 'file.openRecent', 'ctrl+o': 'file.openFile', 'ctrl+alt+b': 'view.togglePreview', 'ctrl+b': 'view.toggleSide', 'ctrl+j': 'view.togglePanel', 'ctrl+shift+m': 'view.problems', 'ctrl+shift+u': 'view.output', 'ctrl+f5': 'run.addon' };
   let chord = false;
   window.addEventListener('keydown', e => {
     const k = (e.ctrlKey ? 'ctrl+' : '') + (e.shiftKey ? 'shift+' : '') + (e.altKey ? 'alt+' : '') + e.key.toLowerCase();

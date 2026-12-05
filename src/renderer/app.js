@@ -1,6 +1,7 @@
 import './styles.css';
 import { monaco, ctx as mctx, lint } from './monaco.js';
 import { loadGame } from './gameload.js';
+import { runAddon as runAddonTab } from './run/runtab.js';
 import { Designer, renderThumb, RESOLUTIONS, SCRIPT_HANDLERS, POINTS, STRATA, LAYERS, kid, kids } from './designer.js';
 import { describe } from './apidocs.js';
 import { UI_HEADER } from './xmlfmt.js';
@@ -361,6 +362,7 @@ async function closeTab(p, force) {
     if (r === 'c' || r == null) return;
     if (r === 's') await saveFile(p);
   }
+  if (f && f.onClose) { try { f.onClose(); } catch (e) { console.error(e); } }
   const i = S.tabs.indexOf(p);
   if (i < 0) { S.files.delete(p); return; }
   S.tabs.splice(i, 1);
@@ -1397,7 +1399,7 @@ async function start() {
   });
   buildShell();
   if (wd.app.onOpenLink) wd.app.onOpenLink(u => openLink(u));
-  const CTX = { S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity, renderTabs, openLink, openGithub, openWeb, ctxMenu };
+  const CTX = { S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity, renderTabs, openLink, openGithub, openWeb, ctxMenu, runAddon: () => runAddonTab(CTX) };
   initGh(CTX);
   VS = await initVS(CTX);
   VSC.initVSCode(CTX);

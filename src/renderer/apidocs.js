@@ -1,12 +1,12 @@
 import { parseLuaTables } from './luatable.js';
 
 export function buildApi(files) {
-  const api = { functions: {}, events: {}, widgets: {}, enums: {}, structs: {}, namespaces: {} };
+  const api = { functions: {}, events: {}, widgets: {}, enums: {}, structs: {}, namespaces: {}, constants: {} };
   for (const { path, text } of files) {
     let t;
     try { t = parseLuaTables(text); } catch (e) { continue; }
     for (const doc of Object.values(t)) {
-      if (!doc || typeof doc !== 'object' || !doc.Name) continue;
+      if (!doc || typeof doc !== 'object') continue;
       const ns = doc.Namespace || null;
       const isWidget = doc.Type === 'ScriptObject';
       for (const f of doc.Functions || []) {
@@ -29,6 +29,7 @@ export function buildApi(files) {
       }
       for (const tb of doc.Tables || []) {
         if (tb.Type === 'Enumeration') api.enums[tb.Name] = (tb.Fields || []).map(x => ({ name: x.Name, value: x.EnumValue }));
+        else if (tb.Type === 'Constants') api.constants[tb.Name] = (tb.Values || []).map(x => ({ name: x.Name, value: x.Value }));
         else if (tb.Type === 'Structure') api.structs[tb.Name] = (tb.Fields || []).map(x => ({ name: x.Name, type: x.Type, nilable: x.Nilable }));
       }
     }
