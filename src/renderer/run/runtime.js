@@ -5,7 +5,7 @@ import PRELUDE from './prelude.lua';
 
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
 const lc = s => String(s || '').toLowerCase();
-const TYPE_NAMES = { frame: 'Frame', button: 'Button', checkbutton: 'CheckButton', editbox: 'EditBox', slider: 'Slider', statusbar: 'StatusBar', scrollframe: 'ScrollFrame', cooldown: 'Cooldown', gametooltip: 'GameTooltip', model: 'Model', playermodel: 'PlayerModel', dressupmodel: 'DressUpModel', modelscene: 'ModelScene', messageframe: 'MessageFrame', scrollingmessageframe: 'ScrollingMessageFrame', simplehtml: 'SimpleHTML', colorselect: 'ColorSelect', minimap: 'Minimap', texture: 'Texture', fontstring: 'FontString', line: 'Line', masktexture: 'MaskTexture', font: 'Font' };
+const TYPE_NAMES = { frame: 'Frame', button: 'Button', checkbutton: 'CheckButton', editbox: 'EditBox', slider: 'Slider', statusbar: 'StatusBar', scrollframe: 'ScrollFrame', cooldown: 'Cooldown', gametooltip: 'GameTooltip', model: 'Model', playermodel: 'PlayerModel', dressupmodel: 'DressUpModel', modelscene: 'ModelScene', messageframe: 'MessageFrame', scrollingmessageframe: 'ScrollingMessageFrame', simplehtml: 'SimpleHTML', colorselect: 'ColorSelect', minimap: 'Minimap', auracontainer: 'AuraContainer', texture: 'Texture', fontstring: 'FontString', line: 'Line', masktexture: 'MaskTexture', font: 'Font' };
 const BLIZZ_LUA = ['mixin.lua', 'tableutil.lua', 'functionutil.lua', 'mathutil.lua', 'color.lua', 'colorutil.lua', 'textureutil.lua', 'nineslice.lua', 'nineslicelayouts.lua', 'backdrop.lua', 'portraitframe.lua', 'shareduipaneltemplates.lua'];
 const HANDLER_ARGS = { OnEvent: 'self, event, ...', OnClick: 'self, button, down', OnUpdate: 'self, elapsed', OnEnter: 'self, motion', OnLeave: 'self, motion', OnMouseDown: 'self, button', OnMouseUp: 'self, button, upInside', OnMouseWheel: 'self, delta', OnKeyDown: 'self, key', OnKeyUp: 'self, key', OnChar: 'self, text', OnValueChanged: 'self, value, userInput', OnTextChanged: 'self, userInput', OnDragStart: 'self, button', OnDragStop: 'self', OnSizeChanged: 'self, width, height', OnVerticalScroll: 'self, offset', OnHorizontalScroll: 'self, offset', OnScrollRangeChanged: 'self, xrange, yrange', OnAttributeChanged: 'self, name, value', OnTooltipSetItem: 'self', OnHyperlinkClick: 'self, link, text, button', OnHyperlinkEnter: 'self, link, text', OnHyperlinkLeave: 'self', OnMinMaxChanged: 'self, min, max', OnEditFocusGained: 'self', OnEditFocusLost: 'self', OnEnterPressed: 'self', OnEscapePressed: 'self', OnTabPressed: 'self', OnSpacePressed: 'self', OnCursorChanged: 'self, x, y, w, h' };
 
@@ -100,7 +100,7 @@ export class Runtime {
         return lua.lua_error(L2);
       }
       if (res === undefined) return 0;
-      if (Array.isArray(res) && res._multi) { for (const x of res) this.push(x); return res.length; }
+      if (Array.isArray(res) && res._multi) { if (!lua.lua_checkstack(L2, res.length + 20) || (this.L !== L2 && !lua.lua_checkstack(this.L, res.length + 20))) { lua.lua_pushstring(L2, to_luastring('too many results (' + res.length + ') in ' + name)); return lua.lua_error(L2); } for (const x of res) this.push(x); return res.length; }
       this.push(res);
       return 1;
     });

@@ -581,6 +581,8 @@ function CreateFont(name) return WD.newFont(name) end
 function WD_setglobal(n, o) _G[n] = o end
 function WD_fmt(f, ...) return string.format(f, ...) end
 function WD_newns() return {} end
+function WD_isEvent(e) return WD.isEvent(e) end
+function WD_method(k, f) if LUAM[k] == nil then LUAM[k] = f end end
 
 SEARCH = SEARCH or "Search"
 function SearchBoxTemplate_OnLoad(self)

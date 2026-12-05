@@ -1,5 +1,6 @@
 import * as fengari from 'fengari';
 import { Runtime, T, PRELUDE, BLIZZ_LUA, TYPE_NAMES } from './runtime.js';
+import STANDINS from './standins.lua';
 import { makeMethods } from './methods.js';
 import { buildRegion, walk } from '../ui/engine.js';
 
@@ -76,6 +77,7 @@ P.natives = function () {
   this.fn('addonName', () => this.o.name);
   this.fn('projectId', () => this.o.projectId || 1);
   this.fn('atlas', n => { const a = this.data.atlas[lc(n)]; if (!a) return undefined; const nl = a.l > 1 || a.r > 1 ? a.tw : 1, nt = a.t > 1 || a.b > 1 ? a.th : 1; return { width: a.w, height: a.h, rawSize: { x: a.w, y: a.h }, leftTexCoord: a.l / nl, rightTexCoord: a.r / nl, topTexCoord: a.t / nt, bottomTexCoord: a.b / nt, tilesHorizontally: false, tilesVertically: false, file: a.file, filename: String(a.file) }; });
+  this.fn('isEvent', e => !!(this.o.api.events && this.o.api.events[e]));
   this.fn('isNS', n => !!(this.o.api.namespaces && this.o.api.namespaces[n]));
   this.fn('font', n => { if (!this.data.fonts.has(n) && !this.data.fonts.has(lc(n)) && !this.fontObjs.has(lc(n))) return undefined; return this.fontObject(n) || undefined; });
   this.fn('newFont', n => this.newFont(n || null, null));
@@ -133,6 +135,27 @@ P.enums = function () {
     later.push('Constants.' + name + '={' + kv + '}');
   }
   for (let pass = 0; pass < 3 && later.length; pass++) later = later.filter(c => !this.runChunk(c, '=Constants', [], true));
+};
+
+P.apiDefaults = function () {
+  const api = this.o.api, structs = api.structs || {};
+  const val = (t, depth) => {
+    if (t === 'number' || /^(luaIndex|time_t|fileID|WOWGUID|BigInteger|size|uiMapID|UiMapPoint)$/.test(t)) return t === 'WOWGUID' ? "''" : '0';
+    if (t === 'bool') return 'false';
+    if (t === 'cstring' || t === 'string' || t === 'mouseButton' || t === 'kstringPeer') return "''";
+    if (t === 'table') return '{}';
+    if (structs[t] && depth < 2) return '{' + structs[t].filter(f => !f.nilable && /^[A-Za-z_]\w*$/.test(f.name)).map(f => f.name + '=' + val(f.type, depth + 1)).filter(x => !/=nil$/.test(x)).join(',') + '}';
+    if (api.enums[t]) return '0';
+    return 'nil';
+  };
+  const lines = ['local A = {}'];
+  for (const [full, f] of Object.entries(api.functions || {})) {
+    if (!/^[\w.]+$/.test(full)) continue;
+    const rets = f.returns.map(r => (r.nilable ? 'nil' : val(r.type, 0)));
+    lines.push('A[' + JSON.stringify(full) + ']=function() return ' + (rets.length ? rets.join(',') : 'nil') + ' end');
+  }
+  lines.push('WD_APIDEF = A');
+  this.runChunk(lines.join('\n'), '=apidefaults', [], true);
 };
 
 P.makeUIParent = function () {
@@ -193,6 +216,8 @@ P.start = async function ({ tocText, read, blizz, saved }) {
   this.enums();
   for (const b of blizz || []) if (b.text) this.runChunk(b.text, '@' + b.name, [], true);
   this.callLua('WD_after');
+  this.apiDefaults();
+  this.runChunk(STANDINS, '=standins', [], true);
   this.makeUIParent();
   const { toc, files } = this.parseToc(tocText);
   this.toc = toc;
