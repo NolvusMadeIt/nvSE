@@ -4,7 +4,7 @@ const git = require('isomorphic-git');
 const http = require('isomorphic-git/http/node');
 
 let auth = () => null;
-let author = () => ({ name: 'VS: WoW Developer', email: 'noreply@users.noreply.github.com' });
+let author = () => ({ name: 'nvSE', email: 'noreply@users.noreply.github.com' });
 const setAuth = (fnTok, fnAuthor) => { auth = fnTok; author = fnAuthor; };
 const onAuth = () => { const t = auth(); return t ? { username: 'x-access-token', password: t } : { cancel: true }; };
 

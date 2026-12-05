@@ -371,7 +371,7 @@ body.sashing webview, body.sashing iframe, body.sashing canvas { pointer-events:
 /* Watermark */
 #welcome .wm { display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; }
 .wm-logo { width:min(40%, 340px); aspect-ratio:1; color:rgba(255,255,255,.045); margin-bottom:28px; }
-.wm-logo svg { width:100%; height:100%; }
+.wm-logo img { width:100%; height:100%; opacity:.045; }
 .wm-list { display:table; border-spacing:0 9px; }
 .wm-row { display:table-row; cursor:pointer; margin:0; color:rgba(204,204,204,.6); font-size:13px; }
 .wm-row dt { display:table-cell; text-align:right; padding-right:10px; letter-spacing:.04em; }

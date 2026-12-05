@@ -4,20 +4,21 @@ const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 
-app.setPath('userData', path.join(app.getPath('appData'), 'VS WoW Developer Launcher'));
+{ const o = path.join(app.getPath('appData'), 'VS WoW Developer Launcher'), n = path.join(app.getPath('appData'), 'nvSE Launcher'); try { if (fs.existsSync(o) && !fs.existsSync(n)) fs.renameSync(o, n); } catch {} }
+app.setPath('userData', path.join(app.getPath('appData'), 'nvSE Launcher'));
 const REPO = 'NolvusMadeIt/VS-WoW-Developer-Releases';
-const APP_EXE = 'VS WoW Developer.exe';
-const EXT_DIR = () => path.join(app.getPath('appData'), 'VS WoW Developer', 'extensions');
+const APP_EXE = 'nvSE.exe';
+const EXT_DIR = () => path.join(app.getPath('appData'), 'nvSE', 'extensions');
 const CFG = () => path.join(app.getPath('userData'), 'launcher.json');
-const UA = { 'User-Agent': 'VS-WoW-Developer-Launcher', Accept: 'application/vnd.github+json' };
+const UA = { 'User-Agent': 'nvSE-Launcher', Accept: 'application/vnd.github+json' };
 let win, cfg = {}, cache = { release: null, registry: null, self: null, checked: 0 }, busy = null;
 
 function loadCfg() { try { cfg = JSON.parse(fs.readFileSync(CFG(), 'utf8')); } catch (e) { cfg = {}; } }
 function saveCfg() { fs.mkdirSync(path.dirname(CFG()), { recursive: true }); fs.writeFileSync(CFG(), JSON.stringify(cfg, null, 2)); }
 function defaultDir() {
-  const sib = path.join(path.dirname(process.execPath), '..', 'VS WoW Developer');
+  const sib = path.join(path.dirname(process.execPath), '..', 'nvSE');
   if (app.isPackaged && fs.existsSync(path.join(sib, APP_EXE))) return path.resolve(sib);
-  return path.join(process.env.LOCALAPPDATA || app.getPath('home'), 'Programs', 'VS WoW Developer');
+  return path.join(process.env.LOCALAPPDATA || app.getPath('home'), 'Programs', 'nvSE');
 }
 const installDir = () => cfg.installDir || defaultDir();
 function newer(a, b) {
@@ -90,7 +91,7 @@ async function installApp() {
   if (busy) throw new Error('Already working on ' + busy + '.');
   if (!cache.release) await check(true);
   if (!cache.release) throw new Error('No release found.');
-  if (await appRunning()) throw new Error('Close VS: WoW Developer first, then try again.');
+  if (await appRunning()) throw new Error('Close nvSE first, then try again.');
   busy = 'app';
   try {
     const tmp = path.join(os.tmpdir(), 'vswd-launcher'); fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
@@ -108,13 +109,13 @@ async function installApp() {
   } finally { busy = null; }
 }
 async function uninstallApp() {
-  if (await appRunning()) throw new Error('Close VS: WoW Developer first.');
+  if (await appRunning()) throw new Error('Close nvSE first.');
   fs.rmSync(installDir(), { recursive: true, force: true });
   return status();
 }
 function launch() {
   const exe = path.join(installDir(), APP_EXE);
-  if (!fs.existsSync(exe)) throw new Error('VS: WoW Developer is not installed.');
+  if (!fs.existsSync(exe)) throw new Error('nvSE is not installed.');
   spawn(exe, [], { detached: true, stdio: 'ignore', cwd: installDir() }).unref();
   if (cfg.closeOnLaunch) setTimeout(() => app.quit(), 800);
   return true;
@@ -162,7 +163,7 @@ async function selfUpdate() {
 const handlers = {
   status: () => status(), check: () => check(true), installApp, uninstallApp, launch, installExt, removeExt, toggleExt, selfUpdate,
   repair: () => installApp(),
-  pickDir: async () => { const r = await dialog.showOpenDialog(win, { title: 'Install location', properties: ['openDirectory', 'createDirectory'], defaultPath: installDir() }); if (r.canceled) return status(); cfg.installDir = path.join(r.filePaths[0], path.basename(r.filePaths[0]).toLowerCase() === 'vs wow developer' ? '' : 'VS WoW Developer'); saveCfg(); return status(); },
+  pickDir: async () => { const r = await dialog.showOpenDialog(win, { title: 'Install location', properties: ['openDirectory', 'createDirectory'], defaultPath: installDir() }); if (r.canceled) return status(); cfg.installDir = path.join(r.filePaths[0], path.basename(r.filePaths[0]).toLowerCase() === 'nvse' ? '' : 'nvSE'); saveCfg(); return status(); },
   openDir: () => shell.openPath(fs.existsSync(installDir()) ? installDir() : path.dirname(installDir())),
   openExtDir: () => { fs.mkdirSync(EXT_DIR(), { recursive: true }); return shell.openPath(EXT_DIR()); },
   openUrl: u => /^https:\/\//.test(u) && shell.openExternal(u),
@@ -176,7 +177,7 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     loadCfg();
-    win = new BrowserWindow({ width: 1040, height: 680, minWidth: 820, minHeight: 520, frame: false, backgroundColor: '#1f1f1f', title: 'VS: WoW Developer Launcher', show: !process.env.VSWD_HIDDEN, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false } });
+    win = new BrowserWindow({ width: 1040, height: 680, minWidth: 820, minHeight: 520, frame: false, backgroundColor: '#1f1f1f', title: 'nvSE Launcher', show: !process.env.VSWD_HIDDEN, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false } });
     win.setMenu(null);
     win.loadFile(path.join(__dirname, 'index.html'));
     const tick = async () => { const s = await check(true); send('state', s); };

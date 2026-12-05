@@ -23,7 +23,7 @@ async function check() {
   if (!app.isPackaged || process.platform !== 'win32' || state.status === 'checking' || state.status === 'downloading' || state.status === 'ready') return state;
   state.status = 'checking'; state.error = null;
   try {
-    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'VS-WoW-Developer', Accept: 'application/vnd.github+json' } });
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'nvSE', Accept: 'application/vnd.github+json' } });
     if (!r.ok) throw new Error('GitHub ' + r.status);
     const rel = await r.json();
     const ver = String(rel.tag_name || '').replace(/^v/i, '');
@@ -34,7 +34,7 @@ async function check() {
     fs.rmSync(base, { recursive: true, force: true });
     fs.mkdirSync(base, { recursive: true });
     const zip = path.join(base, 'update.zip');
-    const d = await fetch(asset.browser_download_url, { headers: { 'User-Agent': 'VS-WoW-Developer' } });
+    const d = await fetch(asset.browser_download_url, { headers: { 'User-Agent': 'nvSE' } });
     if (!d.ok) throw new Error('Download ' + d.status);
     fs.writeFileSync(zip, Buffer.from(await d.arrayBuffer()));
     const dir = path.join(base, 'files');

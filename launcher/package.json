@@ -1,17 +1,17 @@
 {
-  "name": "vs-wow-developer-launcher",
+  "name": "nvse-launcher",
   "version": "1.0.0",
-  "description": "VS: WoW Developer Launcher",
+  "description": "Nolvus Visual Studio Editor Launcher",
   "main": "src/main.js",
   "author": "NolvusMadeIt",
-  "productName": "VS WoW Developer Launcher",
+  "productName": "nvSE Launcher",
   "scripts": {
     "dist": "electron-builder --win zip --x64"
   },
   "build": {
-    "appId": "com.tankyshrimp.vswowdeveloper.launcher",
-    "productName": "VS WoW Developer Launcher",
-    "executableName": "VS WoW Developer Launcher",
+    "appId": "com.nolvus.nvse.launcher",
+    "productName": "nvSE Launcher",
+    "executableName": "nvSE Launcher",
     "directories": {
       "output": "release"
     },
@@ -29,7 +29,7 @@
           ]
         }
       ],
-      "artifactName": "VS-WoW-Developer-Launcher-${version}-win.zip",
+      "artifactName": "nvSE-Launcher-${version}-win.zip",
       "signAndEditExecutable": false
     }
   },

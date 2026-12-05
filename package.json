@@ -1,7 +1,7 @@
 {
-  "name": "vs-wow-developer",
+  "name": "nvse",
   "version": "1.0.0",
-  "description": "VS: WoW Developer",
+  "description": "Nolvus Visual Studio Editor",
   "main": "dist/main/main.js",
   "scripts": {
     "build": "node scripts/build.mjs --prod",
@@ -9,7 +9,7 @@
     "dist": "node scripts/build.mjs --prod && electron-builder --win zip --x64"
   },
   "keywords": [],
-  "author": "TankyShrimp",
+  "author": "Nolvus",
   "license": "UNLICENSED",
   "type": "commonjs",
   "devDependencies": {
@@ -23,11 +23,11 @@
     "luaparse": "^0.3.1",
     "monaco-editor": "^0.52.2"
   },
-  "productName": "VS: WoW Developer",
+  "productName": "nvSE",
   "build": {
-    "appId": "com.tankyshrimp.vswowdeveloper",
-    "productName": "VS: WoW Developer",
-    "executableName": "VS WoW Developer",
+    "appId": "com.nolvus.nvse",
+    "productName": "nvSE",
+    "executableName": "nvSE",
     "directories": {
       "output": "release"
     },

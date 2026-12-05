@@ -10,7 +10,8 @@ const ext = require('./ext');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'wowtex', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true } }, { scheme: 'wdext', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
-if (!process.argv.some(a => a.startsWith('--user-data-dir'))) app.setPath('userData', path.join(app.getPath('appData'), 'VS WoW Developer'));
+{ const o = path.join(app.getPath('appData'), 'VS WoW Developer'), n = path.join(app.getPath('appData'), 'nvSE'); try { if (fs.existsSync(o) && !fs.existsSync(n)) fs.renameSync(o, n); } catch {} }
+if (!process.argv.some(a => a.startsWith('--user-data-dir'))) app.setPath('userData', path.join(app.getPath('appData'), 'nvSE'));
 const userDir = () => app.getPath('userData');
 const settingsFile = () => path.join(userDir(), 'settings.json');
 let settings = {};
@@ -41,7 +42,7 @@ function openGame() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1600, height: 960, minWidth: 1000, minHeight: 640,
-    backgroundColor: '#1e1e1e', title: 'VS: WoW Developer', show: false, frame: false,
+    backgroundColor: '#1e1e1e', title: 'nvSE', show: false, frame: false,
     icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true }
   });
@@ -242,9 +243,9 @@ h('project:copyIn', async dir => {
 h('project:copyPath', p => { require('electron').clipboard.writeText(p); return true; });
 h('project:openTerminal', d => { require('child_process').spawn('cmd.exe', ['/c', 'start', 'cmd.exe', '/k', 'cd /d "' + d + '"'], { detached: true, stdio: 'ignore' }).unref(); return true; });
 h('app:openLauncher', () => {
-  const exe = path.join(path.dirname(process.execPath), '..', 'VS WoW Developer Launcher', 'VS WoW Developer Launcher.exe');
-  const alt = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'VS WoW Developer Launcher', 'VS WoW Developer Launcher.exe');
+  const exe = path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe');
+  const alt = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe');
   const f = [exe, alt].find(x => fs.existsSync(x));
-  if (!f) throw new Error('The VS: WoW Developer Launcher is not installed.');
+  if (!f) throw new Error('The nvSE Launcher is not installed.');
   shell.openPath(f); return true;
 });

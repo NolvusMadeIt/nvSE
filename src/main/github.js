@@ -30,7 +30,7 @@ const account = () => { const s = load(); return s ? { login: s.login, name: s.n
 async function api(method, p, body) {
   const t = token();
   const r = await fetch(p.startsWith('http') ? p : 'https://api.github.com' + p, {
-    method, headers: { 'User-Agent': 'VS-WoW-Developer', Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(t ? { Authorization: 'Bearer ' + t } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    method, headers: { 'User-Agent': 'nvSE', Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(t ? { Authorization: 'Bearer ' + t } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined
   });
   if (r.status === 401) { save(null); throw new Error('Your GitHub sign-in expired. Sign in again.'); }
@@ -42,7 +42,7 @@ async function api(method, p, body) {
 
 async function raw(p, accept) {
   const t = token();
-  const r = await fetch(p.startsWith('http') ? p : 'https://api.github.com' + p, { headers: { 'User-Agent': 'VS-WoW-Developer', Accept: accept || 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28', ...(t ? { Authorization: 'Bearer ' + t } : {}) } });
+  const r = await fetch(p.startsWith('http') ? p : 'https://api.github.com' + p, { headers: { 'User-Agent': 'nvSE', Accept: accept || 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28', ...(t ? { Authorization: 'Bearer ' + t } : {}) } });
   if (r.status === 401) { save(null); throw new Error('Your GitHub sign-in expired. Sign in again.'); }
   const txt = await r.text();
   if (!r.ok) { let m; try { m = JSON.parse(txt).message; } catch (e) { m = null; } throw new Error(m || ('GitHub ' + r.status)); }
@@ -50,7 +50,7 @@ async function raw(p, accept) {
 }
 async function count(p) {
   const t = token();
-  const r = await fetch('https://api.github.com' + p + (p.includes('?') ? '&' : '?') + 'per_page=1', { headers: { 'User-Agent': 'VS-WoW-Developer', Accept: 'application/vnd.github+json', ...(t ? { Authorization: 'Bearer ' + t } : {}) } });
+  const r = await fetch('https://api.github.com' + p + (p.includes('?') ? '&' : '?') + 'per_page=1', { headers: { 'User-Agent': 'nvSE', Accept: 'application/vnd.github+json', ...(t ? { Authorization: 'Bearer ' + t } : {}) } });
   if (!r.ok) return 0;
   const link = r.headers.get('link') || '';
   const m = /[?&]page=(\d+)[^>]*>;\s*rel="last"/.exec(link);
@@ -102,6 +102,6 @@ function signOut() { save(null); return true; }
 
 const repos = () => api('GET', '/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member');
 const createRepo = (name, priv, description) => api('POST', '/user/repos', { name, private: !!priv, description: description || '', auto_init: false });
-const author = () => { const a = account(); return a ? { name: a.name || a.login, email: a.email } : { name: 'VS: WoW Developer', email: 'noreply@users.noreply.github.com' }; };
+const author = () => { const a = account(); return a ? { name: a.name || a.login, email: a.email } : { name: 'nvSE', email: 'noreply@users.noreply.github.com' }; };
 
 module.exports = { raw, count, graphql, token, account, api, startSignIn, finishSignIn, cancelSignIn, signOut, repos, createRepo, author };
