@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const fs = require('original-fs');
 const os = require('os');
@@ -76,6 +77,7 @@ async function check(force) {
     const reg = await fetch(`https://raw.githubusercontent.com/${REPO}/main/registry.json`, { headers: { 'User-Agent': UA['User-Agent'] }, cache: 'no-store' });
     cache.registry = reg.ok ? (await reg.json()).items || [] : [];
     cache.checked = Date.now();
+    cfg.checks = cfg.checks || {}; for (const k of ['app', 'self', ...cache.registry.map(r => r.id)]) cfg.checks[k] = cache.checked; saveCfg();
   } catch (e) { out.error = e.message; }
   return { ...status(), ...out };
 }
@@ -85,7 +87,7 @@ function installedExts() {
   return out;
 }
 function status() {
-  return { installDir: installDir(), installed: installedVersion(), latest: cache.release, registry: cache.registry || [], exts: installedExts(), self: { version: app.getVersion(), latest: cache.self && newer(cache.self.version, app.getVersion()) ? cache.self.version : null }, busy, checked: cache.checked, autoLaunch: !!cfg.closeOnLaunch };
+  return { installDir: installDir(), installed: installedVersion(), latest: cache.release, registry: cache.registry || [], exts: installedExts(), self: { version: app.getVersion(), latest: cache.self && newer(cache.self.version, app.getVersion()) ? cache.self.version : null }, busy, checked: cache.checked, checks: cfg.checks || {}, autoLaunch: !!cfg.closeOnLaunch };
 }
 
 async function installApp() {
@@ -128,6 +130,7 @@ async function installExt(id) {
   try {
     const tmp = path.join(os.tmpdir(), 'vswd-ext-' + id); fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
     await download(it.url, path.join(tmp, 'x.zip'), id, 'Downloading');
+    if (it.sha256 && crypto.createHash('sha256').update(fs.readFileSync(path.join(tmp, 'x.zip'))).digest('hex') !== it.sha256) throw new Error('The download for ' + (it.name || id) + ' is damaged. Try again.');
     await expand(path.join(tmp, 'x.zip'), path.join(tmp, 'f'));
     let src = path.join(tmp, 'f');
     if (!fs.existsSync(path.join(src, 'manifest.json'))) { const sub = fs.readdirSync(src).find(n => fs.existsSync(path.join(src, n, 'manifest.json'))); if (!sub) throw new Error('Package has no manifest.json.'); src = path.join(src, sub); }
@@ -161,8 +164,35 @@ async function selfUpdate() {
   return true;
 }
 
+async function checkItem(id) {
+  if (id === 'app' || id === 'self') { cache.checked = 0; await check(true); }
+  else {
+    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/main/registry.json`, { headers: { 'User-Agent': UA['User-Agent'] }, cache: 'no-store' });
+    if (!r.ok) throw new Error('GitHub ' + r.status);
+    const items = (await r.json()).items || [];
+    const it = items.find(x => x.id === id), i = (cache.registry || []).findIndex(x => x.id === id);
+    if (it) { if (i >= 0) cache.registry[i] = it; else (cache.registry = cache.registry || []).push(it); }
+  }
+  cfg.checks = cfg.checks || {}; cfg.checks[id] = Date.now(); saveCfg();
+  return status();
+}
+async function updateAll() {
+  await check(true);
+  const ins = installedExts(), done = [];
+  for (const r of cache.registry || []) if (ins[r.id] && newer(r.version, ins[r.id].version)) { await installExt(r.id); done.push(r.name || r.id); }
+  const v = installedVersion();
+  if (v && cache.release && newer(cache.release.version, v)) { await installApp(); done.push('nvSE'); }
+  return { ...status(), updated: done };
+}
+function submit() {
+  const exe = path.join(installDir(), APP_EXE);
+  if (!fs.existsSync(exe)) throw new Error('Install nvSE first, then submit from it.');
+  spawn(exe, ['--submit-extension'], { detached: true, stdio: 'ignore', cwd: installDir() }).unref();
+  return true;
+}
+
 const handlers = {
-  status: () => status(), check: () => check(true), installApp, uninstallApp, launch, installExt, removeExt, toggleExt, selfUpdate,
+  status: () => status(), check: () => check(true), installApp, uninstallApp, launch, installExt, removeExt, toggleExt, selfUpdate, checkItem, updateAll, submit,
   repair: () => installApp(),
   pickDir: async () => { const r = await dialog.showOpenDialog(win, { title: 'Install location', properties: ['openDirectory', 'createDirectory'], defaultPath: installDir() }); if (r.canceled) return status(); cfg.installDir = path.join(r.filePaths[0], path.basename(r.filePaths[0]).toLowerCase() === 'nvse' ? '' : 'nvSE'); saveCfg(); return status(); },
   openDir: () => shell.openPath(fs.existsSync(installDir()) ? installDir() : path.dirname(installDir())),

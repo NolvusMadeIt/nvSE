@@ -33,7 +33,7 @@ const MENUS = [
   ['Project', ['proj.newItem', 'proj.existingItem', 'proj.newFolder', '-', 'proj.reveal', 'proj.terminal', '-', 'proj.props']],
   ['Build', ['build.install', 'build.check']],
   ['Tools', ['tools.connect', 'tools.options', '-', 'tools.extDir']],
-  ['Extensions', ['ext.manage', 'extlist']],
+  ['Extensions', ['ext.manage', 'ext.submit', 'extlist']],
   ['Window', ['win.closeAll', 'win.closeOthers', '-', 'winlist']],
   ['Help', ['help.updates', 'help.wiki', '-', 'help.about']]
 ];
@@ -207,6 +207,7 @@ function registerCommands() {
   cmd('ext.manage', 'Manage Extensions…', () => wd.app.openLauncher().catch(() => wd.ext.openDir().then(() => X.toast('Launcher not found, so I opened the extensions folder instead.'))));
   cmd('win.closeAll', 'Close All Tabs', async () => { for (const p of S.tabs.slice()) await X.closeTab(p); });
   cmd('win.closeOthers', 'Close All But This', async () => { for (const p of S.tabs.slice()) if (p !== S.active) await X.closeTab(p); }, '', hasFile);
+  cmd('ext.submit', 'Submit Module or Plugin…', () => submitExtension());
   cmd('help.updates', 'Check for Updates', async () => { const r = await wd.update.check(); X.toast(r.status === 'current' ? 'You have the latest version.' : r.status === 'error' ? 'Update check failed: ' + r.error : r.status === 'idle' ? 'Updates are checked in the installed app.' : 'Update ' + (r.version || '') + ': ' + r.status); });
   cmd('help.wiki', 'Warcraft Wiki API Reference', () => X.openLink('https://warcraft.wiki.gg/wiki/World_of_Warcraft_API'));
   cmd('help.about', 'About nvSE', async () => { const v = await wd.app.version(); X.modal('About nvSE', [X.h('div', {}, 'nvSE - Nolvus Visual Studio Editor ' + v), X.h('div', { class: 'note' }, '© 2026 Nolvus. All rights reserved.')], [{ label: 'OK', value: null }]); });
@@ -668,6 +669,7 @@ async function loadExtensions() {
 
 export async function initVS(ctxObj) {
   X = ctxObj; X.EXT = EXT; X.S.panels = X.S.panels || new Map();
+  if (X.wd && X.wd.app && X.wd.app.onSubmitExt) X.wd.app.onSubmitExt(() => submitExtension());
   registerCommands();
   buildBars();
   buildStatus();
@@ -675,3 +677,21 @@ export async function initVS(ctxObj) {
   return { refreshGit, renderSolutionExplorer, renderGitChanges, renderGitRepo, updateTitle, navPush, renderAccount, ctx };
 }
 export { runCmd, cmd, gitMark, fileGlyph, seMenu };
+
+async function submitExtension() {
+  const { wd, h, toast, modal, S } = X;
+  let dir = S.project && (await wd.project.exists(S.project + '/manifest.json').catch(() => false)) ? S.project : null;
+  if (!dir) { dir = await wd.project.pickFolder(); if (!dir) return; }
+  let r; try { r = await wd.github.checkSubmission(dir); } catch (e) { toast(e.message, true); return; }
+  if (r.errs.length) { modal('Not ready to submit', [h('div', {}, 'Fix these first, then submit again:'), h('ul', {}, r.errs.map(e => h('li', {}, e)))], [{ label: 'OK', value: null, cls: 'primary' }]); return; }
+  const m = r.manifest;
+  if (!S.account && !(await signIn())) return;
+  if (!S.account) return;
+  const ok = await confirmBox('Submit ' + m.name, `Submit ${m.name} ${m.version} (${m.type}, ${r.files} files) to the nvSE marketplace as ${S.account.login}? It's tested automatically, and once it's accepted everyone can download it from the launcher.`, 'Submit');
+  if (!ok) return;
+  toast('Submitting ' + m.name + '…');
+  try {
+    const pr = await wd.github.submitExtension(dir);
+    modal('Submitted', [h('div', {}, `${pr.name} ${pr.version} is submitted. The tests run now, and the results show on the submission page.`)], [{ label: 'Open submission', cls: 'primary', run: () => { wd.app.openExternal(pr.url); } }, { label: 'Close', value: null }]);
+  } catch (e) { toast('Submit failed: ' + e.message.split('\n')[0], true); }
+}

@@ -1,12 +1,12 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>nvSE Launcher</title><link rel="stylesheet" href="launcher.css"></head>
 <body>
 <div id="title"><img src="icon.png" class="ti"><span>nvSE Launcher</span><div class="drag"></div><button id="selfupd" class="selfupd hidden"></button><button class="wc" data-w="min">&#xE921;</button><button class="wc x" data-w="close">&#xE8BB;</button></div>
 <div id="main">
   <div id="left">
-    <div id="tabs"><button class="tab on" data-t="installed">Installed</button><button class="tab" data-t="available">Available</button><button class="tab" data-t="ext">Modules &amp; Plugins</button></div>
+    <div id="tabs"><button class="tab on" data-t="installed">Installed</button><button class="tab" data-t="available">Available</button><button class="tab" data-t="ext">Marketplace</button></div>
     <div id="body"></div>
   </div>
   <div id="right">

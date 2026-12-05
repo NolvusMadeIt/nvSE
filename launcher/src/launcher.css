@@ -22,3 +22,9 @@ button{font:inherit;color:inherit}
 .rf{padding:12px 18px;border-top:1px solid #333;color:#aaa;font-size:12px}#chk{margin-top:6px;color:#888}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#333;border:1px solid #555;padding:8px 16px;max-width:70%}#toast.err{background:#5a1d1d;border-color:#be1100}
 .hidden{display:none!important}
+.mk{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+#q{flex:1;min-width:220px;background:#313131;border:1px solid #3c3c3c;color:#e4e4e4;padding:6px 10px;font:inherit;outline:0}#q:focus{border-color:#0078d4}
+.fl{display:flex;gap:4px}.fb{background:none;border:1px solid #3c3c3c;color:#bbb;padding:4px 10px;border-radius:12px;cursor:pointer;font-size:12px}.fb:hover{color:#fff}.fb.on{background:#0e639c;border-color:#1177bb;color:#fff}
+.mka{display:flex;gap:6px}
+.ei{width:44px;height:44px;flex:none;object-fit:contain}.ei.ph{display:flex;align-items:center;justify-content:center;background:#333;color:#ddd;font-size:20px;font-weight:600}
+.ck{margin-top:8px;font-size:12px;color:#888}.ck a,.src{color:#4fa6ff;text-decoration:none}.ck a:hover,.src:hover{text-decoration:underline}.src{font-size:12px;text-align:center;margin-top:2px}

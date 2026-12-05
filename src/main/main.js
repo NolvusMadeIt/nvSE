@@ -48,6 +48,7 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  if (process.argv.includes('--submit-extension')) win.webContents.once('did-finish-load', () => setTimeout(() => { if (!win.isDestroyed()) win.webContents.send('app:submitExt'); }, 2500));
   win.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'));
   const ws = () => { if (win && !win.isDestroyed()) win.webContents.send('win:state', win.isMaximized()); };
   win.on('maximize', ws); win.on('unmaximize', ws);
@@ -230,6 +231,8 @@ h('github:api', (m, p, b) => github.api(m, p, b));
 h('github:raw', (p, a) => github.raw(p, a));
 h('github:count', p => github.count(p));
 h('github:graphql', (q, v) => github.graphql(q, v));
+h('github:checkSubmission', d => { const r = github.checkSubmission(d); return { errs: r.errs, manifest: r.m, files: r.files.length }; });
+h('github:submitExtension', d => github.submitExtension(d));
 h('ext:list', () => ext.list());
 h('ext:dir', () => ext.dir());
 h('ext:storeGet', id => ext.storeGet(id));
