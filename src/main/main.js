@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { Game } = require('./game');
 const project = require('./project');
+const updater = require('./updater');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'wowtex', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true } }]);
 
@@ -70,6 +71,7 @@ app.whenReady().then(() => {
     return new Response(buf, { headers: { 'content-type': type, 'cache-control': 'max-age=31536000' } });
   });
   createWindow();
+  updater.init(st => { if (win && !win.isDestroyed()) win.webContents.send('update:state', { status: st.status, version: st.version }); });
 });
 
 app.on('window-all-closed', () => app.quit());
@@ -153,3 +155,6 @@ h('project:reveal', f => shell.showItemInFolder(f));
 h('project:exists', f => fs.existsSync(f));
 h('app:version', () => app.getVersion());
 h('app:openExternal', u => shell.openExternal(u));
+
+h('update:check', () => updater.check().then(st => ({ status: st.status, version: st.version, error: st.error })));
+h('update:restart', () => { if (updater.apply(true)) setTimeout(() => app.quit(), 200); return true; });

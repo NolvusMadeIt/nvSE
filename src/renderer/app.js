@@ -1335,6 +1335,11 @@ function renderWelcome() {
 
 async function start() {
   S.settings = await safe(() => wd.settings.get()) || {};
+  if (wd.update && wd.update.onState) wd.update.onState(st => {
+    if (st.status === 'downloading') toast('Downloading update ' + st.version + '...');
+    if (st.status !== 'ready' || $('.toast.upd')) return;
+    $('#toasts').append(h('div', { class: 'toast upd' }, 'Version ' + st.version + ' is ready. ', h('button', { class: 'primary', onclick: () => wd.update.restart() }, 'Restart to update')));
+  });
   buildShell();
   if (S.settings.res) S.designer.res = S.settings.res.split('x').map(Number);
   if (S.settings.uiScale) S.designer.uiScale = S.settings.uiScale;
