@@ -31,7 +31,8 @@
       ],
       "artifactName": "nvSE-Launcher-${version}-win.zip",
       "signAndEditExecutable": false
-    }
+    },
+    "afterPack": "../scripts/seticon.cjs"
   },
   "devDependencies": {
     "electron": "33.4.11",
