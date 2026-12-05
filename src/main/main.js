@@ -10,6 +10,7 @@ const ext = require('./ext');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'wowtex', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true } }, { scheme: 'wdext', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
+if (!process.argv.some(a => a.startsWith('--user-data-dir'))) app.setPath('userData', path.join(app.getPath('appData'), 'VS WoW Developer'));
 const userDir = () => app.getPath('userData');
 const settingsFile = () => path.join(userDir(), 'settings.json');
 let settings = {};
@@ -157,6 +158,7 @@ h('project:pickParent', async () => {
 });
 h('project:tree', (dir, all) => project.tree(dir, all));
 h('project:move', (f, d) => project.move(f, d));
+h('ext:listDir', d => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).map(e => { let st = null; try { st = fs.statSync(path.join(d, e.name)); } catch (er) { void er; } return { name: e.name, path: path.join(d, e.name), dir: e.isDirectory(), size: st ? st.size : 0, mtime: st ? st.mtimeMs : 0 }; }) : []);
 h('project:read', f => project.read(f));
 h('project:write', (f, t) => project.write(f, t));
 h('project:create', (parent, opts) => project.create(parent, opts));
@@ -225,7 +227,7 @@ h('project:copyPath', p => { require('electron').clipboard.writeText(p); return 
 h('project:openTerminal', d => { require('child_process').spawn('cmd.exe', ['/c', 'start', 'cmd.exe', '/k', 'cd /d "' + d + '"'], { detached: true, stdio: 'ignore' }).unref(); return true; });
 h('app:openLauncher', () => {
   const exe = path.join(path.dirname(process.execPath), '..', 'VS WoW Developer Launcher', 'VS WoW Developer Launcher.exe');
-  const alt = path.join(app.getPath('appData'), '..', 'Local', 'Programs', 'VS WoW Developer Launcher', 'VS WoW Developer Launcher.exe');
+  const alt = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'VS WoW Developer Launcher', 'VS WoW Developer Launcher.exe');
   const f = [exe, alt].find(x => fs.existsSync(x));
   if (!f) throw new Error('The VS: WoW Developer Launcher is not installed.');
   shell.openPath(f); return true;

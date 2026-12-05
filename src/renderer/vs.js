@@ -639,11 +639,14 @@ function extApi(info) {
     runCommand: runCmd,
     addStatusItem: (text, onclick) => { const el = h('span', { class: 'sbi', onclick }, text); document.getElementById('sbext').append(el); return el; },
     addToolbarButton: (svgInner, title, onclick) => { const b = h('button', { class: 'tbb', title, onclick }, h('span', { class: 'vi', html: '<svg viewBox="0 0 24 24">' + svgInner + '</svg>' })); document.getElementById('toolbar').insertBefore(b, document.querySelector('#toolbar .grow')); return b; },
-    editor: { active: () => S.active, text: () => { const f = S.files.get(S.active); return f && f.model ? f.model.getValue() : null; }, selection: () => { const e = S.editor; const sel = e && e.getSelection(); return sel && e.getModel() ? e.getModel().getValueInRange(sel) : ''; }, insert: t => { const e = S.editor; if (!e || !e.getModel()) return false; e.executeEdits(info.id, [{ range: e.getSelection(), text: t, forceMoveMarkers: true }]); e.focus(); return true; }, open: p => X.openFile(p), save: () => X.saveFile(S.active) },
+    editor: { active: () => S.active, text: () => { const f = S.files.get(S.active); return f && f.model ? f.model.getValue() : null; }, selection: () => { const e = S.editor; const sel = e && e.getSelection(); return sel && e.getModel() ? e.getModel().getValueInRange(sel) : ''; }, insert: t => { const e = S.editor; if (!e || !e.getModel()) return false; e.executeEdits(info.id, [{ range: e.getSelection(), text: t, forceMoveMarkers: true }]); e.focus(); return true; }, open: p => X.openFile(p), save: () => X.saveFile(S.active), goto: line => { const e = S.editor; if (!e || !e.getModel()) return; e.revealLineInCenter(line); e.setPosition({ lineNumber: line, column: 1 }); e.focus(); } },
     project: { dir: () => S.project, tree: () => S.tree, read: p => wd.project.read(p), write: (p, t) => wd.project.write(p, t), refresh: () => X.refreshTree(), newFile: (d, n, t) => wd.project.newFile(d, n, t) },
     github: { account: () => S.account, signIn, api: (m, p, b) => wd.github.api(m, p, b) },
-    wow: { status: () => S.game, texture: p => 'wowtex://tex/' + encodeURIComponent(p), searchTextures: (q, n) => wd.wow.searchTextures(q, n), addonsDir: () => wd.wow.addonsDir() },
+    wow: { status: () => S.game, gameDir: async () => { const a = await wd.wow.addonsDir(); return a ? a.replace(/[\\/]Interface[\\/]AddOns[\\/]?$/i, '') : null; }, texture: p => 'wowtex://tex/' + encodeURIComponent(p), searchTextures: (q, n) => wd.wow.searchTextures(q, n), addonsDir: () => wd.wow.addonsDir() },
     storage: { get: async (k, d) => { if (!store.data) store.data = await wd.ext.storeGet(info.id); return k in store.data ? store.data[k] : d; }, set: async (k, v) => { if (!store.data) store.data = await wd.ext.storeGet(info.id); store.data[k] = v; await wd.ext.storeSet(info.id, store.data); } },
+    fs: { read: f => wd.project.read(f), write: (f, t) => wd.project.write(f, t), list: d => wd.ext.listDir(d), exists: f => wd.project.exists(f), reveal: f => wd.project.reveal(f) },
+    on: (ev, cb) => { const fn = e => cb(e.detail); window.addEventListener('wd:' + ev, fn); return () => window.removeEventListener('wd:' + ev, fn); },
+    install: (dir, addonsDir) => wd.project.install(dir, addonsDir),
     openExternal: u => wd.app.openExternal(u)
   };
 }

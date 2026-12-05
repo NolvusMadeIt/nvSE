@@ -365,6 +365,7 @@ async function saveFile(p) {
     f.saved = f.model.getAlternativeVersionId(); f.dirty = false; renderTabs(); if (S.panel === 'files') renderSide();
     if (/\.xml$/i.test(p) && S.data) S.data.addXml(f.model.getValue(), p, 10);
     if (VS && !S.savingAll) VS.refreshGit();
+    window.dispatchEvent(new CustomEvent('wd:saved', { detail: p }));
   }
 }
 async function saveAll() { S.savingAll = true; try { for (const p of S.tabs) if (S.files.get(p) && S.files.get(p).dirty) await saveFile(p); } finally { S.savingAll = false; } if (VS) VS.refreshGit(); }

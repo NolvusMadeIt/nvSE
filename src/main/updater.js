@@ -27,7 +27,7 @@ async function check() {
     if (!r.ok) throw new Error('GitHub ' + r.status);
     const rel = await r.json();
     const ver = String(rel.tag_name || '').replace(/^v/i, '');
-    const asset = (rel.assets || []).find(a => /-win\.zip$/i.test(a.name));
+    const asset = (rel.assets || []).find(a => /-win\.zip$/i.test(a.name) && !/launcher/i.test(a.name));
     if (!ver || !asset || !newer(ver, app.getVersion())) { state.status = 'current'; return state; }
     state.status = 'downloading'; state.version = ver; notify(state);
     const base = path.join(os.tmpdir(), 'vswowdev-update');

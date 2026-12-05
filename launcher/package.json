@@ -1,0 +1,40 @@
+{
+  "name": "vs-wow-developer-launcher",
+  "version": "1.0.0",
+  "description": "VS: WoW Developer Launcher",
+  "main": "src/main.js",
+  "author": "NolvusMadeIt",
+  "productName": "VS WoW Developer Launcher",
+  "scripts": {
+    "dist": "electron-builder --win zip --x64"
+  },
+  "build": {
+    "appId": "com.tankyshrimp.vswowdeveloper.launcher",
+    "productName": "VS WoW Developer Launcher",
+    "executableName": "VS WoW Developer Launcher",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "../assets/icon.png",
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "VS-WoW-Developer-Launcher-${version}-win.zip",
+      "signAndEditExecutable": false
+    }
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  }
+}
