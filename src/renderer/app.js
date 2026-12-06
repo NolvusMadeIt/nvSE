@@ -1,6 +1,8 @@
+import { startTour } from './tour.js';
 import { WI, WA, WF } from './wowicons.js';
 import './styles.css';
 import './themes.css';
+import './wowselect.js';
 import { initTooltips, setTooltipMode } from './tooltip.js';
 import { monaco, ctx as mctx, lint } from './monaco.js';
 import { loadGame } from './gameload.js';
@@ -66,7 +68,7 @@ function modal(title, body, buttons) {
     const bg = h('div', { class: 'modal-bg' });
     const close = v => { bg.remove(); res(v); };
     const foot = h('div', { class: 'mf' }, buttons.map(b => h('button', { class: b.cls || '', onclick: async () => { if (b.run) { const r = await b.run(); if (r === false) return; close(r === undefined ? b.value : r); } else close(b.value); } }, b.label)));
-    bg.append(h('div', { class: 'modal' }, h('h3', {}, title), h('div', { class: 'mb' }, body), foot));
+    bg.append(h('div', { class: 'modal' }, h('h3', {}, title), h('button', { class: 'wf-x', title: 'Close', onclick: () => close(null) }), h('div', { class: 'mb' }, body), foot));
     bg.addEventListener('keydown', e => { if (e.key === 'Escape') close(null); });
     document.body.append(bg);
     const first = bg.querySelector('input'); if (first) first.focus();
@@ -436,6 +438,13 @@ function designerChanged(text) {
   f.fromDesigner = false;
 }
 
+function livePreview() {
+  const p = S.active, f = p && S.files.get(p), d = S.designer;
+  if (!f || f.media || ext(p) !== 'xml' || !d) { toast('Open an XML file to preview it.'); return; }
+  d.interactive = !d.interactive; d.state.hover = null;
+  if (d.interactive && f.view === 'code') { f.view = 'design'; $('#workarea').className = 'design'; $('#inspector').classList.add('on'); }
+  renderViewbar(); setTimeout(() => d.draw(), 0);
+}
 function renderViewbar() {
   const vb = $('#viewbar');
   const p = S.active, f = p && S.files.get(p);
@@ -445,15 +454,15 @@ function renderViewbar() {
   const setView = v => { f.view = v; $('#workarea').className = v; $('#inspector').classList.toggle('on', v !== 'code'); renderViewbar(); setTimeout(() => d.draw(), 0); };
   vb.append(h('div', { class: 'seg' }, ['code', 'split', 'design'].map(v => h('button', { class: f.view === v ? 'on' : '', onclick: () => setView(v) }, { code: 'Code', split: 'Split', design: 'Design' }[v]))));
   if (f.view === 'code') return;
-  const resSel = h('select', { onchange: e => { d.res = e.target.value.split('x').map(Number); d.zoom = 0; wd.settings.set({ res: e.target.value }); d.draw(); VSC.refreshPreview(); } },
+  const resSel = h('select', { onchange: e => { d.res = e.target.value.split('x').map(Number); d.zoom = 0; wd.settings.set({ res: e.target.value }); d.draw(); } },
     RESOLUTIONS.map(([w, hh]) => h('option', { value: w + 'x' + hh, selected: d.res[0] === w && d.res[1] === hh }, w + ' × ' + hh)));
   const sv = h('span', { style: 'width:30px;color:#9d9d9d' }, d.uiScale.toFixed(2));
-  const scale = h('input', { type: 'range', min: '0.64', max: '1.15', step: '0.01', value: String(d.uiScale), style: 'width:110px', oninput: e => { d.uiScale = +e.target.value; sv.textContent = d.uiScale.toFixed(2); d.draw(); VSC.refreshPreview(); }, onchange: () => wd.settings.set({ uiScale: d.uiScale }) });
+  const scale = h('input', { type: 'range', min: '0.64', max: '1.15', step: '0.01', value: String(d.uiScale), style: 'width:110px', oninput: e => { d.uiScale = +e.target.value; sv.textContent = d.uiScale.toFixed(2); d.draw(); }, onchange: () => wd.settings.set({ uiScale: d.uiScale }) });
   vb.append(h('span', { style: 'color:#9d9d9d' }, 'Screen'), resSel, h('span', { style: 'color:#9d9d9d' }, 'UI scale'), scale, sv,
     h('button', { onclick: () => { d.zoom = 0; d.panX = d.panY = 0; d.draw(); } }, 'Fit'), h('button', { onclick: () => { d.zoom = 1; d.panX = d.panY = 0; d.draw(); } }, '100%'),
     h('label', { style: 'display:flex;gap:4px;align-items:center' }, h('input', { type: 'checkbox', checked: d.showHidden, onchange: e => { d.showHidden = e.target.checked; d.draw(); } }), 'Show hidden'),
     h('div', { style: 'flex:1' }),
-    h('button', { class: d.interactive ? 'primary' : '', title: 'Hover and click buttons like in game', onclick: () => { d.interactive = !d.interactive; d.state.hover = null; d.draw(); renderViewbar(); } }, d.interactive ? '■ Stop Preview' : '▶ Live Preview'));
+    h('button', { class: d.interactive ? 'primary' : '', title: 'Live Preview (Ctrl+Alt+B): hover and click buttons like in game, right here in the visual editor', onclick: () => livePreview() }, d.interactive ? 'Stop Preview' : 'Live Preview'));
 }
 
 function renderHier() {
@@ -717,7 +726,7 @@ function npcPicker(anchor, cur, onPick) {
   pop.style.left = Math.max(4, Math.min(r.left, innerWidth - W - 4)) + 'px'; pop.style.width = W + 'px';
   const below = innerHeight - r.bottom > 360;
   pop.style.top = (below ? r.bottom + 2 : Math.max(4, r.top - 362)) + 'px';
-  const RH = 22;
+  const RH = 30;
   let rows = [], hi = 0;
   const paint = () => {
     inner.style.height = rows.length * RH + 'px'; inner.innerHTML = '';
@@ -1205,13 +1214,50 @@ function pickTex(kind, value) {
   } else { navigator.clipboard.writeText(value); toast('Copied ' + value + '. Select a texture in the designer to apply it directly.'); }
 }
 
+function texCell(p, nice) {
+  return h('div', { class: 'texcell', title: nice, onclick: () => pickTex('file', nice) }, h('img', { class: 'thumb', loading: 'lazy', src: 'wowtex://tex/' + encodeURIComponent(p) }), h('small', {}, base(nice)));
+}
+
+function texFiles(box, prefix, files) {
+  const grid = h('div', { class: 'texgrid' }); box.append(grid);
+  let i = 0;
+  const more = () => {
+    const end = Math.min(files.length, i + 120);
+    for (; i < end; i++) {
+      const p = prefix + files[i];
+      grid.append(texCell(p, p.replace(/\//g, '\\').replace(/(^|\\)(\w)/g, (m, a, b) => a + b.toUpperCase())));
+    }
+    if (i < files.length) { const sen = h('div', { class: 'texsen' }); grid.append(sen); const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); sen.remove(); more(); } }); io.observe(sen); }
+  };
+  more();
+}
+
+async function texTree(box, prefix, depth) {
+  S.texOpen = S.texOpen || new Set();
+  const d = await safe(() => wd.wow.textureDir(prefix)) || { dirs: [], files: [] };
+  box.innerHTML = '';
+  for (const { name, count } of d.dirs) {
+    const key = prefix + name + '/';
+    const kids = h('div', { class: 'texkids' });
+    const open = S.texOpen.has(key);
+    const row = h('div', { class: 'texdir' + (open ? ' open' : ''), style: 'padding-left:' + (16 + depth * 16) + 'px', onclick: () => {
+      if (S.texOpen.has(key)) { S.texOpen.delete(key); row.classList.remove('open'); kids.innerHTML = ''; }
+      else { S.texOpen.add(key); row.classList.add('open'); texTree(kids, key, depth + 1); }
+    } }, h('i', { class: 'chev' }), h('span', { class: 'grow' }, name.trim().replace(/^\w/, c => c.toUpperCase())), h('em', {}, count.toLocaleString()));
+    box.append(row, kids);
+    if (open) texTree(kids, key, depth + 1);
+  }
+  if (d.files.length) texFiles(box, prefix, d.files);
+  if (!d.dirs.length && !d.files.length && !prefix) box.append(h('div', { class: 'note' }, 'No texture files found in this game install.'));
+}
+
 function renderTextures(side) {
   side.append(h('div', { class: 'panel-title' }, h('span', { class: 'grow' }, 'Textures and atlases')));
   const body = h('div', { class: 'panel-body' }); side.append(body);
   if (!S.data) { body.append(h('div', { class: 'empty' }, 'Connect your game in Settings to browse its textures.')); return; }
   const mode = S.texMode || 'atlas';
   body.append(h('div', { class: 'seg' }, h('button', { class: mode === 'atlas' ? 'on' : '', onclick: () => { S.texMode = 'atlas'; renderSide(); } }, 'Atlases'), h('button', { class: mode === 'file' ? 'on' : '', onclick: () => { S.texMode = 'file'; renderSide(); } }, 'Texture files')));
-  const q = h('input', { class: 'search', placeholder: mode === 'atlas' ? 'Search ' + Object.keys(S.data.atlas).length + ' atlases…' : 'Search texture paths…', value: S.texQ || '' });
+  const q = h('input', { class: 'search', placeholder: mode === 'atlas' ? 'Search ' + Object.keys(S.data.atlas).length + ' atlases…' : 'Search texture files (optional)…', value: S.texQ || '' });
   const grid = h('div', { class: 'texgrid' });
   body.append(q, grid);
   let timer;
@@ -1228,11 +1274,12 @@ function renderTextures(side) {
       }
       if (!n) grid.append(h('div', { class: 'note' }, 'No atlases match.'));
     } else {
-      if (s.length < 3) { grid.append(h('div', { class: 'note' }, 'Type at least 3 letters, for example icons\\inv_sword.')); return; }
-      const res = await safe(() => wd.wow.searchTextures(s.replace(/\//g, '\\'), 200)) || [];
+      if (s.length < 3) { grid.className = 'textree'; texTree(grid, 'interface/', 0); return; }
+      grid.className = 'texgrid';
+      const res = await safe(() => wd.wow.searchTextures(s.replace(/\\/g, '/'), 200)) || [];
       for (const p of res) {
-        const nice = p.replace(/(^|\\)(\w)/g, (m, a, b) => a + b.toUpperCase());
-        grid.append(h('div', { class: 'texcell', title: nice, onclick: () => pickTex('file', nice) }, h('img', { class: 'thumb', loading: 'lazy', src: 'wowtex://tex/' + encodeURIComponent(p) }), h('small', {}, base(nice))));
+        const nice = p.replace(/\//g, '\\').replace(/(^|\\)(\w)/g, (m, a, b) => a + b.toUpperCase());
+        grid.append(texCell(p, nice));
       }
       if (!res.length) grid.append(h('div', { class: 'note' }, 'No textures match.'));
     }
@@ -1318,7 +1365,7 @@ function renderSettings(side) {
   side.append(h('div', { class: 'panel-title' }, h('span', { class: 'grow' }, 'Settings')));
   const body = h('div', { class: 'panel-body' }); side.append(body);
   body.append(h('div', { class: 'pst' }, 'World of Warcraft'));
-  body.append(h('div', { class: 'note' }, S.game ? 'Connected to ' + S.game.product + ' (build ' + (S.game.build || '?') + ') at ' + S.game.root : 'Not connected. Textures, templates and the API come from your own game install.'));
+  body.append(h('div', { class: 'note' }, S.game ? 'Connected to ' + (S.game.folder || S.game.product) + (S.game.version ? ' (' + S.game.version + ')' : '') + ' in ' + S.game.root : 'Not connected. Textures, templates and the API come from your own game install.'));
   body.append(h('div', { class: 'btnrow' }, h('button', { class: 'primary', onclick: connectWizard }, S.game ? 'Change game…' : 'Connect game…')));
   body.append(h('div', { class: 'pst' }, 'Battle.net (optional)'));
   const bn = h('div', {}); body.append(bn); renderBnet(bn);
@@ -1390,9 +1437,9 @@ async function connect(root, product) {
 }
 function setGamePill() {
   const p = $('#gamepill');
-  p.textContent = S.game ? S.game.product + ' ' + (S.game.build || '') : 'Game not connected';
+  p.textContent = S.game ? (S.game.folder || S.game.product) + (S.game.version ? ' (' + S.game.version + ')' : '') : 'Game not connected';
   p.classList.toggle('ok', !!S.game);
-  $('#st-game').textContent = S.game ? 'Game: ' + S.game.product : '';
+  $('#st-game').textContent = S.game ? 'Game: ' + (S.game.folder || S.game.product) : '';
 }
 
 function luaName(n) { return n.replace(/[^\w]/g, '') || 'MyAddon'; }
@@ -1487,7 +1534,7 @@ async function start() {
   });
   buildShell();
   if (wd.app.onOpenLink) wd.app.onOpenLink(u => openLink(u));
-  const CTX = { S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity, renderTabs, openLink, openGithub, openWeb, ctxMenu, fileKind, runAddon: () => runAddonTab(CTX) };
+  const CTX = { livePreview, S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity, renderTabs, openLink, openGithub, openWeb, ctxMenu, fileKind, runAddon: () => runAddonTab(CTX) };
   initGh(CTX);
   VS = await initVS(CTX);
   VSC.initVSCode(CTX);
@@ -1505,5 +1552,6 @@ async function start() {
   fillFlavors();
   if (!(await VSC.restoreSession())) { if (S.settings.lastProject && await safe(() => wd.project.exists(S.settings.lastProject))) await openProject(S.settings.lastProject); }
   window.addEventListener('beforeunload', () => { VSC.flushSession(); });
+  if (!S.settings.tourDone) { const t = setInterval(() => { if (document.querySelector('.modal-bg')) return; clearInterval(t); startTour(CTX, () => { S.settings.tourDone = true; wd.settings.set({ tourDone: true }); }); }, 800); }
 }
 start();

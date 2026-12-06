@@ -8,6 +8,7 @@ const gh = require('./gh');
 const report = require('./report');
 const EXE_DIR = path.dirname(process.execPath);
 const ROOT = app.isPackaged ? (path.basename(EXE_DIR).toLowerCase() === 'nvse launcher' ? path.dirname(EXE_DIR) : EXE_DIR) : null;
+let extShot = null;
 const DATA = ROOT ? path.join(ROOT, 'Data') : app.getPath('appData');
 if (ROOT) {
   const tmp = path.join(ROOT, 'Temp'); try { fs.mkdirSync(tmp, { recursive: true }); } catch (e) { void e; }
@@ -28,7 +29,7 @@ function saveCfg() { fs.mkdirSync(path.dirname(CFG()), { recursive: true }); fs.
 function defaultDir() {
   const sib = path.join(path.dirname(process.execPath), '..', 'nvSE');
   if (app.isPackaged && fs.existsSync(path.join(sib, APP_EXE))) return path.resolve(sib);
-  return ROOT ? path.join(ROOT, 'nvSE') : path.join(process.env.LOCALAPPDATA || app.getPath('home'), 'Programs', 'nvSE');
+  return ROOT ? path.join(ROOT, 'nvSE') : path.join(process.env.LOCALAPPDATA || app.getPath('home'), 'Programs', 'Nolvus Studio Editor', 'nvSE');
 }
 const installDir = () => cfg.installDir || defaultDir();
 function newer(a, b) {
@@ -114,7 +115,7 @@ async function modify(sel) {
   return { ...status(), done };
 }
 function status() {
-  return { installDir: installDir(), installed: installedVersion(), latest: cache.release, registry: cache.registry || [], exts: installedExts(), self: { version: app.getVersion(), latest: cache.self && newer(cache.self.version, app.getVersion()) ? cache.self.version : null }, busy, checked: cache.checked, checks: cfg.checks || {}, autoLaunch: !!cfg.closeOnLaunch, theme: cfg.theme || 'dark', news: cache.news || [], account: gh.account(), dataDir: DATA, size: dirSize(installDir()), releases: cache.releases || [], pending: pendingInfo(), update: updCfg() };
+  return { installDir: installDir(), installed: installedVersion(), latest: cache.release, registry: cache.registry || [], exts: installedExts(), self: { version: app.getVersion(), latest: cache.self && newer(cache.self.version, app.getVersion()) ? cache.self.version : null }, busy, checked: cache.checked, checks: cfg.checks || {}, autoLaunch: !!cfg.closeOnLaunch, news: cache.news || [], account: gh.account(), dataDir: DATA, size: dirSize(installDir()), releases: cache.releases || [], pending: pendingInfo(), update: updCfg() };
 }
 
 const updCfg = () => ({ mode: 'auto', ...(cfg.update || {}) });
@@ -292,10 +293,9 @@ const handlers = {
   openExtDir: () => { fs.mkdirSync(EXT_DIR(), { recursive: true }); return shell.openPath(EXT_DIR()); },
   openUrl: u => /^https:\/\//.test(u) && shell.openExternal(u),
   rpSearch: (t, k) => report.search(t, k), rpVote: (repo, n) => report.vote(repo, n), rpFiles: () => report.pickFiles(win),
-  rpShot: async () => (await win.webContents.capturePage()).toDataURL(),
+  rpShot: async () => { if (extShot) { const f = extShot; extShot = null; try { const d = 'data:image/png;base64,' + fs.readFileSync(f).toString('base64'); fs.rmSync(f, { force: true }); return d; } catch (e) { void e; } } return (await win.webContents.capturePage()).toDataURL(); },
   rpLogs: () => report.systemLogs(DATA, status()).map(f => ({ name: f.name, size: Buffer.byteLength(f.text) })),
   rpSubmit: r => report.submit(r, DATA, status()),
-  setTheme: v => { cfg.theme = v === 'light' ? 'light' : 'dark'; saveCfg(); return status(); },
   setCloseOnLaunch: v => { cfg.closeOnLaunch = !!v; saveCfg(); return status(); },
   winCtl: a => { if (a === 'min') win.minimize(); else if (a === 'close') win.close(); }
 };
@@ -303,12 +303,15 @@ for (const [k, fn] of Object.entries(handlers)) ipcMain.handle('l:' + k, async (
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  const argCmd = argv => { const sh = (argv || []).find(x => x.startsWith('--shot=')); extShot = sh ? sh.slice(7) : null; const a = (argv || []).find(x => /^--(report|tab)=/.test(x)); if (!a) return null; const [k, v] = a.slice(2).split('='); return { [k]: v }; };
+  let pendingCmd = argCmd(process.argv);
+  app.on('second-instance', (e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); const c = argCmd(argv); if (c) send('cmd', c); } });
   app.whenReady().then(() => {
     loadCfg();
     win = new BrowserWindow({ width: 1180, height: 760, minWidth: 940, minHeight: 600, frame: false, backgroundColor: '#0b0906', title: 'nvSE Launcher', show: !process.env.VSWD_HIDDEN, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false } });
     win.setMenu(null);
     win.loadFile(path.join(__dirname, 'index.html'));
+    win.webContents.on('did-finish-load', () => { if (pendingCmd) { const c = pendingCmd; pendingCmd = null; setTimeout(() => send('cmd', c), 400); } });
     const tick = async () => { const s = await check(true); send('state', s); };
     setTimeout(tick, 1500);
     setInterval(tick, 30 * 60 * 1000);

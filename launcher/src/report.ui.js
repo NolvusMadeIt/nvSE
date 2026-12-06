@@ -50,7 +50,7 @@ function rpBody() {
 function rpRender() {
   if (!R) return;
   const box = $('#report'), sc = box.querySelector('.rp-b') ? box.querySelector('.rp-b').scrollTop : 0;
-  box.innerHTML = `<div class="rp frame"><div class="rp-hd"><img src="wow/icons/${rpProb() ? 'bug' : 'suggestion'}.png"><h2>${rpProb() ? 'Report a problem' : 'Provide a suggestion'}</h2><button class="wc x" data-ra="close" title="Close"></button></div>${R.done ? '' : rpSteps()}<div class="rp-b">${rpBody()}</div></div>`;
+  box.innerHTML = `<div class="rp wf"><div class="wf-t">${rpProb() ? 'Report a problem' : 'Provide a suggestion'}</div><button class="wf-x" data-ra="close" title="Close"></button>${R.done ? '' : rpSteps()}<div class="rp-b">${rpBody()}</div></div>`;
   box.querySelector('.rp-b').scrollTop = sc;
   rpBind();
 }

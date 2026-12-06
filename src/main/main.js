@@ -11,7 +11,7 @@ const ext = require('./ext');
 const DATA = (() => {
   const env = process.env.NVSE_DATA_DIR;
   if (env) return env;
-  if (app.isPackaged) { try { const d = JSON.parse(fs.readFileSync(path.join(path.dirname(process.execPath), 'nvse-data.json'), 'utf8')).dataDir; if (d) return d; } catch (e) { void e; } }
+  if (app.isPackaged) { try { const d = JSON.parse(fs.readFileSync(path.join(path.dirname(process.execPath), 'nvse-data.json'), 'utf8')).dataDir; if (d) return d; } catch (e) { void e; } return path.join(path.dirname(path.dirname(process.execPath)), 'Data'); }
   return app.getPath('appData');
 })();
 process.env.NVSE_DATA_DIR = DATA;
@@ -82,8 +82,7 @@ function fromLauncher() {
   return ok;
 }
 function openLauncher() {
-  const la = process.env.LOCALAPPDATA || app.getPath('home');
-  const c = [path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(LAUNCHER_DIR, 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvse-launcher', 'nvSE Launcher.exe')];
+  const c = [path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(LAUNCHER_DIR, 'nvSE Launcher.exe')];
   const exe = c.find(x => { try { return fs.existsSync(x); } catch (e) { return false; } });
   if (exe) { require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); return true; }
   return false;
@@ -150,9 +149,14 @@ h('wow:connect', (root, product) => {
   settings.wowRoot = root; settings.product = product; saveSettings();
   const r = openGame();
   if (r && r.error) throw new Error(r.error);
-  return r;
+  return gameStatus();
 });
-h('wow:status', () => game.casc ? { product: game.casc.product, build: game.key, root: settings.wowRoot } : null);
+function gameStatus() {
+  if (!game.casc) return null;
+  const fl = Game.flavors(settings.wowRoot).find(f => f.product === game.casc.product) || {};
+  return { product: game.casc.product, build: game.key, root: settings.wowRoot, folder: fl.folder || null, version: fl.version || null };
+}
+h('wow:status', () => gameStatus());
 h('wow:atlas', () => game.atlasTable());
 h('wow:npcs', () => game.npcTable());
 h('wow:spells', () => game.spellTable());
@@ -186,6 +190,7 @@ h('wow:uiFiles', exts => game.uiFiles(exts));
 h('wow:cacheGet', n => game.cacheGet(n));
 h('wow:cachePut', (n, t) => game.cachePut(n, t));
 h('wow:searchTextures', (q, n) => game.searchTextures(q, n));
+h('wow:textureDir', p => game.textureDir(p));
 h('wow:addonsDir', () => {
   if (!settings.wowRoot) return null;
   const fl = Game.flavors(settings.wowRoot).find(f => f.product === (game.casc && game.casc.product));
@@ -299,10 +304,11 @@ h('project:copyIn', async dir => {
 });
 h('project:copyPath', p => { require('electron').clipboard.writeText(p); return true; });
 h('project:openTerminal', d => { require('child_process').spawn('cmd.exe', ['/c', 'start', 'cmd.exe', '/k', 'cd /d "' + d + '"'], { detached: true, stdio: 'ignore' }).unref(); return true; });
-h('app:openLauncher', () => {
+h('app:openLauncher', async arg => {
   const exe = path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe');
-  const alt = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe');
-  const f = [exe, path.join(LAUNCHER_DIR, 'nvSE Launcher.exe'), alt].find(x => fs.existsSync(x));
+  const f = [exe, path.join(LAUNCHER_DIR, 'nvSE Launcher.exe')].find(x => fs.existsSync(x));
   if (!f) throw new Error('The nvSE Launcher is not installed.');
-  shell.openPath(f); return true;
+  const a = typeof arg === 'string' && /^--(report=(problem|suggestion)|tab=[a-z]+)$/.test(arg) ? [arg] : [];
+  if (a.length && a[0].startsWith('--report=') && win) { try { const sp = path.join(app.getPath('temp'), 'nvse-report-shot.png'); fs.writeFileSync(sp, (await win.webContents.capturePage()).toPNG()); a.push('--shot=' + sp); } catch (e) { void e; } }
+  require('child_process').spawn(f, a, { detached: true, stdio: 'ignore' }).unref(); return true;
 });

@@ -1,19 +1,16 @@
-@font-face { font-family: Friz; src: url(wow/frizqt.ttf); }
-@font-face { font-family: Morpheus; src: url(wow/morpheus.ttf); }
-@font-face { font-family: ArialN; src: url(wow/arialn.ttf); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
-body { font: 13px Friz, Georgia, serif; color: #f0e6c8; background: #0b0906 url(wow/rock.png) center/cover; user-select: none; }
+body { font: 14px 'Segoe UI', sans-serif; color: #f0e6c8; background: #0b0906 url(wow/rock.png) center/cover; user-select: none; }
 body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.25), rgba(0,0,0,.75)); pointer-events: none; }
 .hidden { display: none !important; }
 a { color: #ffd100; text-decoration: none; } a:hover { color: #fff; }
-.frame { border: 22px solid transparent; border-image: url(wow/frame-dialog.png) 32 / 22px stretch; background: url(wow/dialog-bg-dark.png) repeat; background-clip: padding-box; }
-.gold { border: 18px solid transparent; border-image: url(wow/frame-gold.png) 32 / 18px stretch; background-clip: padding-box; }
+.frame { border: 9px solid transparent; border-image: url(wow/frame-dialog.png) 32 / 22px stretch; padding: 13px; background: url(wow/dialog-bg-dark.png) repeat; background-clip: padding-box; }
+.gold { border: 7px solid transparent; border-image: url(wow/frame-gold.png) 32 / 18px stretch; background-clip: padding-box; }
 .parch { background: url(wow/parchment.png) center/cover; color: #2b1a08; }
-h1, h2, .rh, .mt { font-family: Morpheus, Friz, serif; color: #ffd100; text-shadow: 0 1px 2px #000; font-weight: normal; }
+h1, h2, .rh, .mt { font-family: 'Segoe UI', sans-serif; color: #ffd100; text-shadow: 0 1px 2px #000; font-weight: normal; }
 
 #title { position: relative; z-index: 2; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 12px; background: linear-gradient(#2a1d0f, #120c06); border-bottom: 2px solid #6b4f1d; box-shadow: 0 2px 8px #000; -webkit-app-region: drag; }
-#title .ti { width: 22px; height: 22px; } .tn { font-family: Morpheus, serif; font-size: 19px; color: #ffd100; text-shadow: 0 1px 2px #000; }
+#title .ti { width: 22px; height: 22px; } .tn { font-family: 'Segoe UI', sans-serif; font-size: 19px; color: #ffd100; text-shadow: 0 1px 2px #000; }
 .drag { flex: 1; }
 #title button, #acct { -webkit-app-region: no-drag; }
 .wc { width: 30px; height: 30px; border: 0; background: url(wow/close.png) center/30px no-repeat; cursor: pointer; }
@@ -24,42 +21,39 @@ h1, h2, .rh, .mt { font-family: Morpheus, Friz, serif; color: #ffd100; text-shad
 #acct img { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #b8913b; }
 #acct .an { color: #ffd100; }
 
-.b { font: 12px Friz, serif; color: #ffd100; text-shadow: 0 1px 1px #000; min-width: 92px; height: 26px; padding: 0 10px; border-style: solid; border-color: transparent; border-width: 0 12px; border-image: url(wow/btn-red-up.png) 0 12 fill / 0 12px stretch; background: transparent; cursor: pointer; white-space: nowrap; }
-.b:hover { color: #fff; border-image-source: url(wow/btn-red-highlight.png); }
-.b:active { border-image-source: url(wow/btn-red-down.png); padding-top: 2px; }
-.b:disabled { color: #8a8a8a; border-image-source: url(wow/btn-red-disabled.png); cursor: default; }
-.b.p { height: 38px; min-width: 130px; font-size: 14px; border-width: 0 26px; border-image: url(wow/glue-red-up.png) 0 40 fill / 0 26px stretch; }
-.b.p:hover { border-image-source: url(wow/glue-red-hl.png); }
-.b.p:active { border-image-source: url(wow/glue-red-down.png); }
-.b.p:disabled { filter: grayscale(1) brightness(.6); }
-.b.bl { border-image-source: url(wow/glue-blue-up.png); } .b.bl:hover { border-image-source: url(wow/glue-blue-hl.png); }
+.b { font: 14px 'Segoe UI', sans-serif; color: #ffd100; text-shadow: 0 1px 1px #000; min-width: 110px; height: 34px; padding: 0 14px; border-style: solid; border-color: transparent; border-width: 0 12px; border-image: url(wow/btn-red-up.png) 0 12 fill / 0 12px stretch; background: transparent; cursor: pointer; white-space: nowrap; }
+.b:hover { color: #fff; border-image-source: url(wow/btn-red-hover.png); }
+.b:active { border-image-source: url(wow/btn-red-down.png); padding-top: 2px; } .b:hover:active { border-image-source: url(wow/btn-red-down-hover.png); }
+.b:disabled, .b:disabled:hover { color: #808080; border-image-source: url(wow/btn-red-disabled.png); cursor: default; padding-top: 0; }
+.b.p { min-width: 130px; }
+#title .b { height: 30px; }
 
 #main { position: relative; z-index: 1; display: flex; height: calc(100% - 44px); padding: 14px; gap: 14px; }
 #left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #tabs { display: flex; gap: 0; padding-left: 10px; margin-bottom: -6px; position: relative; z-index: 1; }
-#tabs .tab { margin-right: -30px; } #tabs .tab.on { z-index: 1; position: relative; }
-.tab { font: 13px Friz, serif; color: #c8b27a; width: 128px; height: 34px; border: 0; background: url(wow/tab-off.png) center/100% 100%; cursor: pointer; padding-top: 6px; text-shadow: 0 1px 1px #000; }
-.tab.on { color: #ffd100; background-image: url(wow/tab-on.png); background-size: 100% 200%; background-position: top; }
+#tabs .tab { margin-right: -6px; } #tabs .tab.on { z-index: 1; position: relative; }
+.tab { font: 14px 'Segoe UI', sans-serif; color: #c8b27a; min-width: 128px; padding-left: 24px; padding-right: 24px; height: 36px; line-height: 36px; padding-top: 0; padding-bottom: 0; border: 0; background: url(wow/tab-off.png) center/100% 100%; cursor: pointer; text-shadow: 0 1px 1px #000; }
+.tab.on { color: #ffd100; background-image: url(wow/tab-on.png); background-size: 100% 100%; }
 .tab:hover { color: #fff; }
 #body { flex: 1; overflow: auto; padding: 4px 2px 10px; }
-.card { display: flex; gap: 16px; margin-bottom: 12px; padding: 4px; }
+.card { display: flex; gap: 16px; margin-bottom: 12px; padding: 0; }
 .card .in { flex: 1; display: flex; gap: 16px; padding: 14px 16px; background: url(wow/parchment.png) center/cover; color: #2b1a08; min-height: 120px; }
 .card img.ai { width: 56px; height: 56px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
 .ci { flex: 1; min-width: 0; }
-.cn { font-family: Morpheus, serif; font-size: 22px; color: #3c1e00; }
-.cv { font-size: 12px; color: #5a3a12; margin-top: 2px; }
+.cn { font-family: 'Segoe UI', sans-serif; font-size: 22px; color: #3c1e00; }
+.cv { font-size: 13px; color: #5a3a12; margin-top: 2px; }
 .cv b { color: #1b6b00; font-weight: normal; }
-.cd { margin-top: 8px; font-family: ArialN, sans-serif; font-size: 14px; color: #2b1a08; }
-.path { margin-top: 8px; font-family: ArialN, sans-serif; font-size: 13px; color: #5a3a12; }
+.cd { margin-top: 8px; font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #2b1a08; }
+.path { margin-top: 8px; font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #5a3a12; }
 .path a, .ck a, .card a { color: #8a1c00; } .path a:hover, .ck a:hover, .card a:hover { color: #c22; }
-.ck { margin-top: 6px; font-size: 11px; color: #6b4a1c; }
+.ck { margin-top: 6px; font-size: 13px; color: #6b4a1c; }
 .ca { display: flex; flex-direction: column; gap: 8px; align-items: stretch; justify-content: center; width: 150px; }
 .more { position: relative; }
-.mm { position: absolute; top: 28px; right: 0; z-index: 10; min-width: 190px; border: 12px solid transparent; border-image: url(wow/frame-tooltip.png) 16 / 12px stretch; background: rgba(8,8,20,.96); background-clip: padding-box; padding: 2px 0; }
-.mm div { padding: 6px 12px; color: #fff; cursor: pointer; font-size: 12px; } .mm div:hover { background: rgba(255,209,0,.15); color: #ffd100; }
+.mm { position: absolute; top: 28px; right: 0; z-index: 10; min-width: 190px; border: 4px solid transparent; border-image: url(wow/frame-tooltip.png) 16 / 12px stretch; background: rgba(8,8,20,.96); background-clip: padding-box; padding: 10px 8px; }
+.mm div { padding: 6px 12px; color: #fff; cursor: pointer; font-size: 13px; } .mm div:hover { background: rgba(255,209,0,.15); color: #ffd100; }
 .empty { padding: 40px; text-align: center; color: #c8b27a; font-size: 14px; }
 .prog { margin-top: 10px; }
-.prog .pl { font-size: 11px; color: #3c1e00; margin: 6px 0 3px; }
+.prog .pl { font-size: 13px; color: #3c1e00; margin: 6px 0 3px; }
 .bar { height: 14px; border: 2px solid #3c2a10; background: #140c04; box-shadow: inset 0 1px 3px #000; }
 .bar i { display: block; height: 100%; background: linear-gradient(#ffe36b, #c89100 60%, #7a5200); transition: width .2s; }
 
@@ -68,24 +62,22 @@ h1, h2, .rh, .mt { font-family: Morpheus, Friz, serif; color: #ffd100; text-shad
 #news { flex: 1; overflow: auto; padding: 4px; }
 .nw { padding: 10px 4px; border-bottom: 1px solid rgba(107,79,29,.6); cursor: pointer; }
 .nw:hover .nt { color: #fff; }
-.nt { color: #ffd100; font-size: 14px; } .nd { color: #a89060; font-size: 11px; margin: 2px 0 4px; } .nb { font-family: ArialN, sans-serif; font-size: 13px; color: #e8dcc0; white-space: pre-wrap; max-height: 70px; overflow: hidden; }
-.rf { border-top: 1px solid #6b4f1d; padding-top: 8px; font-size: 12px; }
-#chk { color: #a89060; font-size: 11px; margin-top: 6px; }
+.nt { color: #ffd100; font-size: 14px; } .nd { color: #a89060; font-size: 13px; margin: 2px 0 4px; } .nb { font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #e8dcc0; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; }
+.rf { border-top: 1px solid #6b4f1d; padding-top: 8px; font-size: 13px; }
+#chk { color: #a89060; font-size: 13px; margin-top: 6px; }
 
 .cb { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .cb input { display: none; }
 .cb i { width: 26px; height: 26px; flex: none; background: url(wow/cb-up.png) center/100% no-repeat; }
-.cb:hover i { background-image: url(wow/cb-hl.png), url(wow/cb-up.png); }
 .cb input:checked + i { background-image: url(wow/cb-check.png), url(wow/cb-up.png); }
-.cb:hover input:checked + i { background-image: url(wow/cb-check.png), url(wow/cb-hl.png), url(wow/cb-up.png); }
-input.tx { font: 13px ArialN, sans-serif; color: #fff; height: 30px; padding: 0 12px; border-style: solid; border-color: transparent; border-width: 0 10px; border-image: url(wow/input.png) 0 12 fill / 0 10px stretch; background: transparent; outline: none; }
+input.tx { box-sizing: border-box; font: 14px 'Segoe UI', sans-serif; color: #fff; height: 34px; line-height: 34px; padding: 0 12px; border-style: solid; border-color: transparent; border-width: 0 10px; border-image: url(wow/input.png) 0 12 fill / 0 10px stretch; background: transparent; outline: none; }
 
 #modify { position: fixed; inset: 44px 0 0 0; z-index: 5; display: flex; flex-direction: column; background: #0b0906 url(wow/rock.png) center/cover; }
 #modify .mh { display: flex; align-items: center; gap: 14px; padding: 6px 20px 8px; }
 #modify .mt { font-size: 26px; flex: 1; }
-#modify .mh .sub { color: #a89060; font-size: 12px; }
+#modify .mh .sub { color: #a89060; font-size: 13px; }
 #modify .mtabs { display: flex; gap: 0; padding: 0 26px; margin-top: -2px; }
-#modify .mtabs .tab { width: auto; padding: 0 22px; height: 34px; margin: 0 -30px 0 0; }
+#modify .mtabs .tab { width: auto; padding: 0 22px; height: 34px; margin: 0 -6px 0 0; min-width: 150px; padding: 0 24px; line-height: 36px; height: 36px; }
 #modify .mtabs .tab:first-child { margin-left: 0; }
 #modify .mtabs .tab span { display: inline-block; }
 #modify .mtabs .tab.on { position: relative; z-index: 1; }
@@ -93,40 +85,40 @@ input.tx { font: 13px ArialN, sans-serif; color: #fff; height: 30px; padding: 0 
 #modify .mleft { flex: 1; min-width: 0; overflow: auto; }
 #modify .mleft .in { min-height: 100%; padding: 18px; }
 #modify .mright { width: 330px; overflow: auto; }
-.sec { font-family: Morpheus, serif; font-size: 18px; color: #3c1e00; margin: 6px 0 10px; border-bottom: 1px solid rgba(60,30,0,.35); padding-bottom: 4px; }
+.sec { font-family: 'Segoe UI', sans-serif; font-size: 18px; color: #3c1e00; margin: 6px 0 10px; border-bottom: 1px solid rgba(60,30,0,.35); padding-bottom: 4px; }
 .wl { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
 .wk { display: flex; gap: 10px; padding: 12px; border: 1px solid rgba(60,30,0,.35); background: rgba(255,240,200,.35); cursor: pointer; color: #2b1a08; }
-.wk:hover { background: rgba(255,240,200,.6); } .wk.on { border-color: #8a1c00; background: rgba(255,220,140,.6); box-shadow: inset 0 0 0 1px #8a1c00; }
+.wk.on { border-color: #8a1c00; background: rgba(255,220,140,.6); box-shadow: inset 0 0 0 1px #8a1c00; }
 .wk .ei, .cr .ei { width: 40px; height: 40px; flex: none; }
 .ei { border: 1px solid #000; box-shadow: 0 0 0 1px #6b4f1d, 0 2px 4px rgba(0,0,0,.6); border-radius: 3px; }
 .cr .ei { width: 30px; height: 30px; }
-.ei.ph { display: flex; align-items: center; justify-content: center; font-family: Morpheus, serif; font-size: 22px; color: #ffd100; background: radial-gradient(#5a2a0a, #200c02); border: 2px solid #b8913b; }
-.wk .wn { font-size: 14px; color: #3c1e00; } .wk .wd { font-family: ArialN, sans-serif; font-size: 13px; color: #4a3010; margin-top: 3px; }
+.ei.ph { display: flex; align-items: center; justify-content: center; font-family: 'Segoe UI', sans-serif; font-size: 22px; color: #ffd100; background: radial-gradient(#5a2a0a, #200c02); border: 2px solid #b8913b; }
+.wk .wn { font-size: 14px; color: #3c1e00; } .wk .wd { font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #4a3010; margin-top: 3px; }
 .wk .cb { align-self: flex-start; }
 .cr { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid rgba(60,30,0,.2); color: #2b1a08; }
-.cr .wn { flex: 1; font-size: 13px; } .cr .wd { font-family: ArialN, sans-serif; color: #5a3a12; font-size: 12px; }
-.tag { font-size: 10px; padding: 1px 6px; margin-left: 8px; border: 1px solid; vertical-align: middle; font-family: ArialN, sans-serif; }
+.cr .wn { flex: 1; font-size: 14px; } .cr .wd { font-family: 'Segoe UI', sans-serif; color: #5a3a12; font-size: 13px; }
+.tag { font-size: 12px; padding: 1px 6px; margin-left: 8px; border: 1px solid; vertical-align: middle; font-family: 'Segoe UI', sans-serif; }
 .tag.m { color: #1a4a8a; } .tag.pl { color: #6a2a8a; } .tag.on { color: #1b6b00; } .tag.off { color: #8a1c00; }
-.loc { margin-bottom: 18px; } .loc .ll { font-size: 14px; color: #3c1e00; margin-bottom: 6px; } .loc .lr { display: flex; gap: 8px; align-items: center; } .loc .lr input { flex: 1; } .loc .lh { font-family: ArialN, sans-serif; font-size: 12px; color: #5a3a12; margin-top: 4px; }
-.det .dh { color: #ffd100; font-size: 14px; margin: 8px 0 4px; } .det .di { font-family: ArialN, sans-serif; font-size: 13px; color: #e8dcc0; padding: 2px 0 2px 14px; } .det .di.rm { color: #ff7a6a; } .det .di.ad { color: #7aff6a; }
+.loc { margin: 4px 0 26px; } .loc .ll { font-size: 16px; font-weight: 600; color: #3c1e00; margin-bottom: 8px; } .loc .lr { display: flex; gap: 8px; align-items: center; } .loc .lr input { flex: 1; } .loc .lh { font-size: 13px; color: #3c240a; margin-top: 6px; line-height: 1.4; }
+.det .dh { color: #ffd100; font-size: 14px; margin: 8px 0 4px; } .det .di { font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #e8dcc0; padding: 2px 0 2px 14px; } .det .di.rm { color: #ff7a6a; } .det .di.ad { color: #7aff6a; }
 #modify .mfoot { display: flex; align-items: center; gap: 14px; padding: 10px 24px 14px; border-top: 2px solid #6b4f1d; background: linear-gradient(#1d140a, #0b0703); }
-#modify .mfoot .fl { flex: 1; font-family: ArialN, sans-serif; font-size: 13px; color: #c8b27a; }
-#modify .mfoot .fs { text-align: right; font-size: 12px; color: #c8b27a; }
+#modify .mfoot .fl { flex: 1; font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #c8b27a; }
+#modify .mfoot .fs { text-align: right; font-size: 13px; color: #c8b27a; }
 
 #modal { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); }
-#modal .frame { width: 460px; padding: 6px 10px; text-align: center; }
+#modal .frame { width: 460px; padding: 19px 23px; text-align: center; }
 #modal h2 { margin: 0 0 10px; font-size: 22px; }
-#modal p { font-family: ArialN, sans-serif; font-size: 14px; color: #e8dcc0; }
-#modal .code { font: 30px Friz, serif; letter-spacing: 4px; color: #fff; margin: 12px 0; text-shadow: 0 0 8px #ffd100; user-select: text; }
+#modal p { font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #e8dcc0; }
+#modal .code { font: 30px 'Segoe UI', sans-serif; letter-spacing: 4px; color: #fff; margin: 12px 0; text-shadow: 0 0 8px #ffd100; user-select: text; }
 #modal .row { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
-#toast { position: fixed; z-index: 30; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border: 12px solid transparent; border-image: url(wow/frame-tooltip.png) 16 / 12px stretch; background: rgba(8,8,20,.96); background-clip: padding-box; color: #ffd100; }
+#toast { position: fixed; z-index: 30; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 16px 26px; border: 4px solid transparent; border-image: url(wow/frame-tooltip.png) 16 / 12px stretch; background: rgba(8,8,20,.96); background-clip: padding-box; color: #ffd100; }
 #toast.err { color: #ff4040; }
 ::-webkit-scrollbar { width: 12px; } ::-webkit-scrollbar-track { background: rgba(0,0,0,.35); } ::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #6b4f1d, #b8913b, #6b4f1d); border: 2px solid #1a1006; border-radius: 6px; }
 
 .card { cursor: context-menu; }
-.iv { font-family: ArialN, sans-serif; font-size: 14px; color: #3c1e00; margin-top: 3px; }
+.iv { font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #3c1e00; margin-top: 3px; }
 .iv.ok { color: #1b6b00; }
-.iu { display: flex; align-items: center; gap: 6px; font-family: ArialN, sans-serif; font-size: 14px; color: #2b1a08; margin-top: 6px; font-weight: bold; }
+.iu { display: flex; align-items: center; gap: 6px; font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #2b1a08; margin-top: 6px; font-weight: bold; }
 .iu img { width: 16px; height: 16px; }
 .mm.ctx { position: fixed; top: 0; right: auto; z-index: 50; min-width: 230px; }
 .mm hr { border: 0; height: 1px; margin: 4px 8px; background: linear-gradient(90deg, transparent, #6b4f1d, transparent); }
@@ -134,7 +126,7 @@ input.tx { font: 13px ArialN, sans-serif; color: #fff; height: 30px; padding: 0 
 .rd input { display: none; }
 .rd i { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 2px solid #b8913b; background: radial-gradient(#2a1d0f, #0b0703); box-shadow: 0 1px 2px #000; }
 .rd input:checked + i { background: radial-gradient(#ffd100 0 35%, #2a1d0f 40%, #0b0703); }
-.rd .rl { color: #ffd100; font-size: 13px; } .rd .rdd { font-family: ArialN, sans-serif; font-size: 13px; color: #c8b9a0; margin-top: 2px; }
+.rd .rl { color: #ffd100; font-size: 14px; } .rd .rdd { font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #c8b9a0; margin-top: 2px; }
 
 .ti-b { width: 32px; height: 32px; padding: 3px; border: 0; background: none; cursor: pointer; border-radius: 3px; }
 .ti-b img { width: 26px; height: 26px; border: 1px solid #000; box-shadow: 0 0 0 1px #6b4f1d; border-radius: 3px; display: block; }
@@ -142,67 +134,88 @@ input.tx { font: 13px ArialN, sans-serif; color: #fff; height: 30px; padding: 0 
 #fbk img { border: 0; box-shadow: none; }
 .mm div img { width: 18px; height: 18px; vertical-align: middle; margin-right: 8px; }
 /* Light mode */
-body.light { color: #2b1a08; background: #d9c49a url(wow/parchment.png) center/cover; }
-body.light::before { background: radial-gradient(ellipse at center, rgba(255,245,220,.15), rgba(90,60,20,.35)); }
-body.light #title { background: linear-gradient(#efe0bc, #d4bd8c); border-bottom-color: #8a6a2a; box-shadow: 0 2px 6px rgba(60,40,10,.5); }
-body.light .tn, body.light #acct .an { color: #5a2a00; text-shadow: none; }
-body.light .frame { background: url(wow/parchment.png) center/cover; }
-body.light .rh, body.light h2, body.light .mt { color: #5a2a00; text-shadow: 0 1px 0 rgba(255,255,255,.4); }
-body.light .nw .nt { color: #7a2a00; } body.light .nw .nd, body.light .nb, body.light #chk, body.light .rf { color: #4a3010; }
-body.light .tab { color: #4a3010; text-shadow: none; } body.light .tab.on { color: #ffd100; text-shadow: 0 1px 1px #000; }
-body.light #modify { background: #d9c49a url(wow/parchment.png) center/cover; }
-body.light #modify .mh .sub, body.light #modify .mfoot .fl, body.light #modify .mfoot .fs { color: #5a3a12; }
-body.light #modify .mfoot { background: linear-gradient(#efe0bc, #d4bd8c); border-top-color: #8a6a2a; }
-body.light .det .di { color: #2b1a08; } body.light .det .dh { color: #7a2a00; } body.light .det .di.ad { color: #1b6b00; } body.light .det .di.rm { color: #a01800; }
-body.light #modal p, body.light .rd .rdd { color: #3c2a10; } body.light .rd .rl { color: #5a2a00; }
-body.light .empty { color: #3c2a10; }
 /* Report a problem / Provide a suggestion */
 #report { position: fixed; inset: 0; z-index: 18; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.65); }
 #report.hidden { display: none; }
-.rp { width: min(860px, 92vw); height: min(760px, 90vh); display: flex; flex-direction: column; padding: 4px 8px; }
+.rp { width: min(860px, 92vw); height: min(760px, 90vh); display: flex; flex-direction: column; padding: 17px 21px; }
 .rp-hd { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,209,0,.35); }
 .rp-hd img { width: 30px; height: 30px; border: 1px solid #000; border-radius: 3px; }
 .rp-hd h2 { flex: 1; margin: 0; font-size: 20px; color: #ffd100; text-shadow: 0 1px 2px #000; }
 .rp-steps { display: flex; gap: 0; margin: 12px 0 6px; }
 .rp-st { flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; color: #8f846a; border-bottom: 3px solid rgba(255,255,255,.08); font-size: 14px; }
-.rp-st b { width: 24px; height: 24px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #1c1710; border: 1px solid #5a4a2a; font: 12px ArialN, sans-serif; font-weight: bold; color: #b9a67a; }
+.rp-st b { width: 24px; height: 24px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #1c1710; border: 1px solid #5a4a2a; font: 13px 'Segoe UI', sans-serif; font-weight: bold; color: #b9a67a; }
 .rp-st.on { color: #ffd100; border-bottom-color: #ffd100; } .rp-st.on b { background: #7a5a10; border-color: #ffd100; color: #fff; }
 .rp-st.done { color: #d8ccb0; border-bottom-color: #8a6d2a; } .rp-st.done b { background: #3a2e14; color: #ffd100; }
-.rp-b { flex: 1; overflow-y: auto; padding: 8px 6px 6px 2px; font-family: ArialN, sans-serif; user-select: text; }
-.rp-f { margin-bottom: 12px; } .rp-f > label, .rp-lab { display: block; margin-bottom: 5px; font: 14px Friz, serif; color: #ffd100; }
+.rp-b { flex: 1; overflow-y: auto; padding: 8px 6px 6px 2px; font-family: 'Segoe UI', sans-serif; user-select: text; }
+.rp-f { margin-bottom: 12px; } .rp-f > label, .rp-lab { display: block; margin-bottom: 5px; font: 14px 'Segoe UI', sans-serif; color: #ffd100; }
 .rp-f .req { color: #ff5b4a; font-style: normal; }
 .rp-f .sel { width: 100%; box-sizing: border-box; }
-.rp .sel { height: 30px; font: 13px ArialN, sans-serif; color: #fff; background: #0d0b08; border: 1px solid #5a4a2a; border-radius: 3px; padding: 0 8px; outline: none; }
+.rp input.sel { height: 34px; font: 14px 'Segoe UI', sans-serif; color: #fff; background: #0d0b08; border: 1px solid #5a4a2a; border-radius: 3px; padding: 0 8px; outline: none; }
 .rp .sel:focus, .rp-ed:focus-within { border-color: #ffd100; }
 .rp-ed { border: 1px solid #5a4a2a; border-radius: 3px; background: #0d0b08; }
 .rp-tb { display: flex; gap: 2px; padding: 4px; border-bottom: 1px solid #3a3020; background: #17130d; }
-.rp-tb button { min-width: 28px; height: 26px; border: 1px solid transparent; border-radius: 3px; background: none; color: #d8ccb0; font: 13px ArialN, sans-serif; cursor: pointer; }
+.rp-tb button { min-width: 28px; height: 26px; border: 1px solid transparent; border-radius: 3px; background: none; color: #d8ccb0; font: 14px 'Segoe UI', sans-serif; cursor: pointer; }
 .rp-tb button:hover { background: #2a2216; border-color: #5a4a2a; color: #ffd100; }
 .rp-ed textarea { width: 100%; box-sizing: border-box; min-height: 150px; resize: vertical; border: 0; background: none; color: #fff; font: 13px/1.45 Consolas, monospace; padding: 8px 10px; outline: none; }
-.rp-ims { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px; } .rp-ims span { font-size: 12px; background: #2a2216; padding: 2px 8px; border-radius: 10px; color: #d8ccb0; } .rp-ims a { color: #ff8070; text-decoration: none; }
-.rp-up { margin: 4px 0 10px; display: flex; font-size: 13px; }
-.rp-note, .rp-p { font-size: 13px; color: #b9ad90; margin: 6px 0 10px; }
-.rp-h { margin: 6px 0 2px; font: 17px Friz, serif; color: #ffd100; }
+.rp-ims { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px; } .rp-ims span { font-size: 13px; background: #2a2216; padding: 2px 8px; border-radius: 10px; color: #d8ccb0; } .rp-ims a { color: #ff8070; text-decoration: none; }
+.rp-up { margin: 4px 0 10px; display: flex; font-size: 14px; }
+.rp-note, .rp-p { font-size: 14px; color: #b9ad90; margin: 6px 0 10px; }
+.rp-h { margin: 6px 0 2px; font: 17px 'Segoe UI', sans-serif; color: #ffd100; }
 .rp-foot { display: flex; justify-content: flex-end; gap: 10px; padding-top: 12px; margin-top: 8px; border-top: 1px solid rgba(255,209,0,.2); }
 .rp-list { display: flex; flex-direction: column; gap: 8px; }
 .rp-it { padding: 10px 12px; background: rgba(0,0,0,.4); border: 1px solid #3a3020; border-radius: 3px; }
 .rp-it:hover { border-color: #6b5730; }
-.rp-badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 10px; margin-bottom: 5px; }
+.rp-badge { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 10px; margin-bottom: 5px; }
 .rp-badge.open { background: #1d3a1d; color: #7fe07f; } .rp-badge.fx { background: #2a2350; color: #b9a8ff; } .rp-badge.np { background: #3a2a1a; color: #d0a070; }
-.rp-it-t a { font: 15px Friz, serif; color: #fff; text-decoration: none; } .rp-it-t a:hover { color: #ffd100; }
-.rp-it-b { font-size: 12px; color: #a89c80; margin: 4px 0 6px; max-height: 34px; overflow: hidden; }
-.rp-it-m { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #b9ad90; }
-.rp-vote { border: 1px solid #5a4a2a; background: #1c1710; color: #ffd100; border-radius: 3px; padding: 2px 8px; font: 12px ArialN, sans-serif; cursor: pointer; } .rp-vote:hover, .rp-vote.on { background: #5a4410; color: #fff; }
+.rp-it-t a { font: 15px 'Segoe UI', sans-serif; color: #fff; text-decoration: none; } .rp-it-t a:hover { color: #ffd100; }
+.rp-it-b { font-size: 13px; color: #a89c80; margin: 4px 0 6px; max-height: 34px; overflow: hidden; }
+.rp-it-m { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; color: #b9ad90; }
+.rp-vote { border: 1px solid #5a4a2a; background: #1c1710; color: #ffd100; border-radius: 3px; padding: 2px 8px; font: 13px 'Segoe UI', sans-serif; cursor: pointer; } .rp-vote:hover, .rp-vote.on { background: #5a4410; color: #fff; }
 .rp-tag { background: #2a2216; padding: 1px 7px; border-radius: 10px; }
 .rp-go { margin-left: auto; color: #4fb0ff; text-decoration: none; } .rp-go:hover { text-decoration: underline; }
 .rp-sec { margin: 14px 0; padding-top: 10px; border-top: 1px solid rgba(255,209,0,.15); }
-.rp-sec .cb { display: flex; font-size: 13px; margin-bottom: 8px; }
+.rp-sec .cb { display: flex; font-size: 14px; margin-bottom: 8px; }
 .rp-shot { position: relative; display: inline-block; max-width: 100%; border: 1px solid #5a4a2a; margin: 4px 0 8px; } .rp-shot img { display: block; max-width: 100%; max-height: 300px; }
 .rp-shot.crop { cursor: crosshair; } .rp-shot.crop img { opacity: .55; }
 #rp-sel { position: absolute; display: none; border: 2px dashed #ffd100; background: rgba(255,209,0,.12); box-shadow: 0 0 0 9999px rgba(0,0,0,.25); pointer-events: none; }
 .rp-shb { display: flex; align-items: center; gap: 8px; }
-.rp-files { margin: 0 0 8px 26px; font-size: 12px; color: #d8ccb0; } .rp-files span { color: #8f846a; margin-left: 6px; } .rp-files a { color: #ff8070; margin-left: 6px; }
-.rp-data summary { cursor: pointer; color: #4fb0ff; font-size: 13px; } .rp-data p { font-size: 12px; color: #b9ad90; }
+.rp-files { margin: 0 0 8px 26px; font-size: 13px; color: #d8ccb0; } .rp-files span { color: #8f846a; margin-left: 6px; } .rp-files a { color: #ff8070; margin-left: 6px; }
+.rp-data summary { cursor: pointer; color: #4fb0ff; font-size: 14px; } .rp-data p { font-size: 13px; color: #b9ad90; }
 .rp-done { text-align: center; padding: 60px 20px; } .rp-done img { width: 56px; } .rp-done h2 { color: #ffd100; } .rp-done p { color: #e8dcc0; } .rp-done .row { display: flex; gap: 10px; justify-content: center; }
-body.light .rp-b, body.light .rp-it { color: #222; }
-.rp input.sel { height: 30px; line-height: 30px; padding: 0 10px; font-size: 13px; }
+.rp input.sel { height: 30px; line-height: 30px; padding: 0 10px; font-size: 14px; }
+
+/* in-game dropdowns */
+select:not([multiple]):not([size]) { -webkit-appearance:none; appearance:none; border:0; border-radius:0; border-image:url(./wow/dd-btn.png) 12 / 12px / 5px stretch; min-height:32px; padding:0 40px 0 12px; color:#fff; font:14px "Segoe UI", sans-serif; cursor:pointer; position:relative; background:url(./wow/dd-arrow.png) right 9px center/24px 24px no-repeat, url(./wow/dd-btn-c.png) 0 0/100% 100%; outline:none; }
+select:not([multiple]):not([size]):hover, select:not([multiple]):not([size]):focus { border-image-source:url(./wow/dd-btn-hover.png); background:url(./wow/dd-arrow.png) right 9px center/24px 24px no-repeat, url(./wow/dd-btn-hover-c.png) 0 0/100% 100%; }
+select:not([multiple]):not([size]):active { border-image-source:url(./wow/dd-btn-pressed.png); background:url(./wow/dd-arrow.png) right 9px center/24px 24px no-repeat, url(./wow/dd-btn-pressed-c.png) 0 0/100% 100%; }
+select.wsel-open { border-image-source:url(./wow/dd-btn-open.png) !important; background:url(./wow/dd-arrow.png) right 9px center/24px 24px no-repeat, url(./wow/dd-btn-open-c.png) 0 0/100% 100% !important; }
+select:disabled { border-image-source:url(./wow/dd-btn-disabled.png) !important; background:url(./wow/dd-arrow-disabled.png) right 9px center/24px 24px no-repeat, url(./wow/dd-btn-disabled-c.png) 0 0/100% 100% !important; color:#808080; cursor:default; }
+.wmenu { position:fixed; z-index:100000; border:0; border-image:url(./wow/dd-bg.png) 20 fill / 20px / 9px stretch; padding:8px 6px; overflow-y:auto; box-sizing:border-box; font:14px "Segoe UI", sans-serif; color:#fff; user-select:none; }
+.wm-grp { padding:6px 10px 4px; color:#ffd100; font-size:13px; }
+.wm-it { display:flex; align-items:center; gap:8px; min-height:30px; padding:0 14px 0 8px; white-space:nowrap; cursor:pointer; }
+.wm-it i { width:15px; height:14px; flex:none; }
+.wm-it.on i { background:url(./wow/dd-check.png) center/15px 14px no-repeat; }
+.wm-it.on span { color:#ffd100; }
+.wm-it.hi span { color:#ffd100; }
+.wm-it.dis { color:#808080; cursor:default; }
+.wmenu::-webkit-scrollbar { width:8px; } .wmenu::-webkit-scrollbar-thumb { background:#5a4a2a; border-radius:4px; }
+
+/* in-game metal window (UIFrameMetal) */
+.wf { position: relative; box-sizing: border-box; border: 0; border-image: url(wow/metal-frame.png) 150 150 64 150 / 75px 75px 32px 75px / 17px 12px 4px 12px stretch; background: #0d0b08 url(wow/dialog-bg-dark.png) repeat; padding: 32px 16px 14px; }
+.wf-t { position: absolute; left: 40px; right: 40px; top: 0; height: 21px; line-height: 21px; text-align: center; font: 600 14px 'Segoe UI', sans-serif; color: #ffd100; text-shadow: 0 1px 1px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wf-x { position: absolute; top: -1px; right: -3px; width: 24px; height: 25px; border: 0; padding: 0; background: url(wow/exit.png) center/24px 25px no-repeat; cursor: pointer; }
+.wf-x:hover { background-image: url(wow/exit-hl.png), url(wow/exit.png); }
+.wf-x:active { background-image: url(wow/exit-down.png); }
+.rp.wf { padding: 30px 18px 16px; }
+.rp.wf .rp-b { background: rgba(0,0,0,.45); border: 1px solid #3a3020; padding: 12px 14px; }
+/* UIErrorsFrame-style messages: top-centre game text, no box */
+#toast { top: 64px; bottom: auto; padding: 0; border: 0; border-image: none; background: none; box-shadow: none; font: 600 18px 'Segoe UI', sans-serif; color: #ffd100; text-shadow: 0 0 2px #000, 1px 1px 1px #000, -1px -1px 1px #000; text-align: center; max-width: 80vw; pointer-events: none; }
+#toast.err { color: #ff2020; }
+#modal .wf.mdl { width: 480px; padding: 34px 24px 20px; text-align: center; }
+.rp-ed textarea { font: 14px/1.5 'Segoe UI', sans-serif; }
+.exl { margin-top: 14px; }
+.exh { display: flex; align-items: center; justify-content: space-between; font-family: 'Segoe UI', sans-serif; font-size: 16px; color: #ffd100; border-bottom: 1px solid rgba(255,209,0,.25); padding-bottom: 6px; margin-bottom: 8px; }
+.exr { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.exr .ei { width: 32px; height: 32px; flex: none; }
+.exn { flex: 1; min-width: 0; font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #fff; }
+.exd { font-family: 'Segoe UI', sans-serif; font-size: 13px; color: #c8b98f; margin-top: 2px; }

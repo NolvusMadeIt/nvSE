@@ -45,6 +45,7 @@ class Game {
   open(wowRoot, product) {
     if (this.casc) this.casc.close();
     this.casc = new LocalCasc(wowRoot, product);
+    this.texIndex = null;
     this.key = this.casc.product + '-' + (this.casc.build['build-name'] || ['x'])[0];
     this.dir = path.join(this.cacheDir, this.key.replace(/[^\w.-]/g, '_'));
     fs.mkdirSync(path.join(this.dir, 'tex'), { recursive: true });
@@ -187,6 +188,29 @@ class Game {
   cachePut(name, text) {
     if (!this.dir) return;
     fs.writeFileSync(path.join(this.dir, name), text);
+  }
+
+  textureDir(prefix = '') {
+    if (!this.texIndex) {
+      this.loadListfile();
+      const has = this.casc ? (this.casc.loadRoot(), id => this.casc.rootMap.has(id)) : () => true;
+      const idx = new Map();
+      const node = k => { let n = idx.get(k); if (!n) { n = { dirs: new Map(), files: [] }; idx.set(k, n); } return n; };
+      for (const [p, id] of this.byPath) {
+        if (!p.endsWith('.blp') || !has(id)) continue;
+        const parts = p.slice(0, -4).split('/');
+        let cur = '';
+        for (let i = 0; i < parts.length - 1; i++) {
+          const n = node(cur); n.dirs.set(parts[i], (n.dirs.get(parts[i]) || 0) + 1);
+          cur += parts[i] + '/';
+        }
+        node(cur).files.push(parts[parts.length - 1]);
+      }
+      this.texIndex = idx;
+    }
+    const n = this.texIndex.get(String(prefix || '').toLowerCase());
+    if (!n) return { dirs: [], files: [] };
+    return { dirs: [...n.dirs].sort((a, b) => a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count })), files: n.files.slice().sort() };
   }
 
   searchTextures(q, limit = 200) {

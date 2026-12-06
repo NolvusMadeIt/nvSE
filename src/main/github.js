@@ -105,7 +105,7 @@ const createRepo = (name, priv, description) => api('POST', '/user/repos', { nam
 const author = () => { const a = account(); return a ? { name: a.name || a.login, email: a.email } : { name: 'nvSE', email: 'noreply@users.noreply.github.com' }; };
 
 
-const MARKET = 'NolvusMadeIt/nvSE-Installer';
+const MARKET = 'NolvusMadeIt/nvSE';
 const SUB_OK = new Set(['.js', '.mjs', '.css', '.json', '.png', '.svg', '.jpg', '.webp', '.md', '.lua', '.xml', '.toc', '.txt']);
 const SUB_BAN = [[/\brequire\s*\(/, 'require() is not available to extensions'], [/child_process|node:|\bprocess\s*\.\s*(env|exit|kill|binding)/, 'Node APIs are not available to extensions'], [/\beval\s*\(/, 'eval() is not allowed'], [/new\s+Function\s*\(/, 'new Function() is not allowed'], [/import\s*\(\s*['"`]https?:/, 'loading code from the internet is not allowed'], [/^\s*import\s[^;]*from\s*['"`]https?:/m, 'loading code from the internet is not allowed'], [/document\s*\.\s*cookie/, 'reading cookies is not allowed']];
 function subFiles(dir, base = dir) {

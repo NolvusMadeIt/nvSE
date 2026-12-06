@@ -40,14 +40,12 @@ function acct() {
 function render() {
   if (!S) return;
   document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
-  $('#body').innerHTML = card(tab === 'installed');
+  $('#body').innerHTML = card(tab === 'installed') + extList();
   $('#news').innerHTML = news();
   $('#closeon').checked = !!S.autoLaunch;
   $('#chk').textContent = S.checked ? 'Last checked ' + new Date(S.checked).toLocaleTimeString() + '. Checks every 30 minutes.' : 'Checking for updates...';
   const su = $('#selfupd'); su.classList.toggle('hidden', !S.self.latest); su.textContent = 'Update launcher to ' + (S.self.latest || '');
   acct();
-  const light = S.theme === 'light'; document.body.classList.toggle('light', light);
-  const th = $('#thm'); th.title = light ? 'Switch to Dark mode' : 'Switch to Light mode'; th.firstChild.src = 'wow/icons/' + (light ? 'moon' : 'sun') + '.png';
   if (M) renderModify();
 }
 
@@ -55,7 +53,12 @@ function items() {
   const reg = S.registry || [], ins = S.exts || {};
   return [...new Set([...reg.map(r => r.id), ...Object.keys(ins)])].map(id => { const r = reg.find(x => x.id === id) || {}, i = ins[id]; return { id, r, i, name: r.name || (i && i.name) || id, type: r.type || (i && i.type) || 'plugin', desc: r.description || (i && i.description) || '', size: r.size || 0 }; });
 }
-function openModify() { M = { tab: 'workloads', sel: new Set(Object.keys(S.exts || {})), q: '' }; $('#modify').classList.remove('hidden'); renderModify(); }
+function extList() {
+  if (tab !== 'installed' || !isInst()) return '';
+  const l = items().filter(x => x.i);
+  return `<div class="exl"><div class="exh">Modules and plugins<button class="b" data-a="mext">Manage</button></div>${l.length ? l.map(x => `<div class="exr">${icon(x)}<div class="exn">${esc(x.name)}<span class="tag ${x.i.disabled ? 'off' : 'on'}">${x.i.disabled ? 'Disabled' : esc(x.type === 'module' ? 'Module' : 'Plugin') + ' ' + esc(x.i.version)}</span><div class="exd">${esc(x.desc)}</div></div></div>`).join('') : '<div class="exd">No modules or plugins installed yet. Press Manage to add some.</div>'}</div>`;
+}
+function openModify(t) { M = { tab: t || 'workloads', sel: new Set(Object.keys(S.exts || {})), q: '' }; $('#modify').classList.remove('hidden'); renderModify(); }
 const ICONS = ['gist', 'icon-browser', 'live-sync', 'localization-manager', 'lua-error-log', 'lua-snippets', 'savedvariables-viewer', 'slash-command-builder', 'template-packs', 'wow-color-codes'];
 function icon(x) { return `<img class="ei" src="${esc(x.r.icon || 'wow/icons/' + (ICONS.includes(x.id) ? x.id : 'default') + '.png')}">`; }
 function renderModify() {
@@ -118,7 +121,7 @@ async function menuAction(k) {
 function updSettings() {
   const u = S.update || { mode: 'auto' }, md = $('#modal');
   const opt = (v, l, d) => `<label class="rd"><input type="radio" name="um" value="${v}" ${u.mode === v ? 'checked' : ''}><i></i><div><div class="rl">${l}</div><div class="rdd">${d}</div></div></label>`;
-  md.innerHTML = `<div class="frame"><h2>Update settings</h2>${opt('auto', 'Install updates automatically', 'Updates are downloaded and installed when the launcher starts and before nvSE opens.')}${opt('download', 'Download updates, then install when I choose', 'Updates are downloaded in the background. Pick Update to install them.')}${opt('manual', 'Don\u2019t download updates automatically', 'Updates are only listed. Pick Update or Download, then update yourself.')}<label class="cb" style="margin-top:10px"><input type="checkbox" id="uclose" ${S.autoLaunch ? 'checked' : ''}><i></i>Close the launcher when nvSE opens</label><div class="row"><button class="b p" data-a="usave">OK</button><button class="b" data-a="mdclose">Cancel</button></div></div>`;
+  md.innerHTML = `<div class="wf mdl"><div class="wf-t">Update settings</div><button class="wf-x" data-a="mdclose" title="Close"></button>${opt('auto', 'Install updates automatically', 'Updates are downloaded and installed when the launcher starts and before nvSE opens.')}${opt('download', 'Download updates, then install when I choose', 'Updates are downloaded in the background. Pick Update to install them.')}${opt('manual', 'Don\u2019t download updates automatically', 'Updates are only listed. Pick Update or Download, then update yourself.')}<label class="cb" style="margin-top:10px"><input type="checkbox" id="uclose" ${S.autoLaunch ? 'checked' : ''}><i></i>Close the launcher when nvSE opens</label><div class="row"><button class="b p" data-a="usave">OK</button><button class="b" data-a="mdclose">Cancel</button></div></div>`;
   md.classList.remove('hidden');
 }
 function fbkMenu() {
@@ -140,7 +143,7 @@ function acctMenu() {
 async function signIn() {
   let d; try { d = await L.signIn(); } catch (e) { toast(e.message, true); return; }
   const md = $('#modal');
-  md.innerHTML = `<div class="frame"><h2>Sign in with GitHub</h2><p>Enter this code on GitHub to sign in to the launcher and nvSE.</p><div class="code">${esc(d.code)}</div><div class="row"><button class="b p" data-a="url" data-u="${esc(d.url)}">Open GitHub</button><button class="b" data-a="sicancel">Cancel</button></div></div>`;
+  md.innerHTML = `<div class="wf mdl"><div class="wf-t">Sign in with GitHub</div><button class="wf-x" data-a="sicancel" title="Close"></button><p>Enter this code on GitHub to sign in to the launcher and nvSE.</p><div class="code">${esc(d.code)}</div><div class="row"><button class="b p" data-a="url" data-u="${esc(d.url)}">Open GitHub</button><button class="b" data-a="sicancel">Cancel</button></div></div>`;
   md.classList.remove('hidden');
   L.openUrl(d.url);
   try { await L.signInWait(); md.classList.add('hidden'); await run('status'); toast('Signed in as ' + (S.account ? S.account.name || S.account.login : '') + '.'); }
@@ -157,8 +160,8 @@ document.addEventListener('click', e => {
   if (a === 'update') { t.disabled = true; run('installApp').then(r => r && toast('nvSE ' + S.installed + ' is installed.')); }
   else if (a === 'launch') { t.disabled = true; run('updateAll').then(() => run('launch')).finally(() => { t.disabled = false; }); }
   else if (a === 'modify') openModify();
+  else if (a === 'mext') openModify('components');
   else if (a === 'notes') L.releaseNotes();
-  else if (a === 'thm') run('setTheme', S.theme === 'light' ? 'dark' : 'light');
   else if (a === 'fbk') fbkMenu();
   else if (a === 'mdclose') $('#modal').classList.add('hidden');
   else if (a === 'usave') { const v = (document.querySelector('input[name="um"]:checked') || {}).value || 'auto'; const c = $('#uclose').checked; $('#modal').classList.add('hidden'); run('setUpdate', { mode: v, skip: null }).then(() => run('setCloseOnLaunch', c)).then(r => r && toast('Update settings saved.')); }
@@ -181,5 +184,8 @@ $('#closeon').onchange = e => run('setCloseOnLaunch', e.target.checked);
 L.onState(s => { S = s; render(); });
 L.onProgress(p => { prog[p.id] = p; if (M) renderModify(); else $('#body').innerHTML = card(tab === 'installed'); });
 async function autoUpdate() { if (S && S.self && S.self.latest) { await run('selfUpdate'); return; } if (S && S.update && S.update.mode === 'manual') return; const r = await run('updateAll'); if (r && r.updated && r.updated.length) toast('Updated ' + r.updated.join(', ') + '.'); }
-run('status').then(() => { if (!isInst()) tab = 'available'; render(); }).then(() => run('check')).then(autoUpdate);
+run('status').then(() => { if (!isInst()) tab = 'available'; render(); if (pendTab) { const t = pendTab; pendTab = null; doTab(t); } }).then(() => run('check')).then(autoUpdate);
 window.addEventListener('focus', () => { if (!M) run('status'); });
+let pendTab = null;
+function doTab(t) { if (!S) { pendTab = t; return; } if (t === 'installed' || t === 'available') { tab = t; render(); } else if (t === 'components' || t === 'workloads') openModify(t); }
+L.onCmd(c => { if (c.report) { if (typeof openReport === 'function') openReport(c.report); } else if (c.tab) doTab(c.tab); });

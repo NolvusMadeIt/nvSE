@@ -20,7 +20,8 @@ function pt(rect, p) {
   return [x, y];
 }
 
-const BACKDROPS = ['7377860', '1035011', '447132', '343001', '131839'];
+import WORLD_BG_URL from './wow/world-bg.png';
+const WORLD_BG = new Image(); WORLD_BG.src = WORLD_BG_URL;
 
 export class Designer {
   constructor(host, data, cb) {
@@ -115,17 +116,10 @@ export class Designer {
   }
 
   drawBackdrop(ctx, w, h) {
-    const d = this.data, imgs = d && d.images;
-    if (!d || !d.image) return;
-    for (const id of BACKDROPS) {
-      const e = imgs && imgs.get(id);
-      if (e && e.failed) continue;
-      const img = d.image(id);
-      if (!img) return;
-      const sc = Math.max(w / 16, h / 9), iw = 16 * sc, ih = 9 * sc;
-      ctx.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
-      return;
-    }
+    const img = WORLD_BG;
+    if (!img.complete || !img.naturalWidth) { img.onload = () => this.draw(); return; }
+    const sc = Math.max(w / img.naturalWidth, h / img.naturalHeight), iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
+    ctx.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
   }
 
   rectOf(el) { const inst = this.instances && this.instances.get(el); return inst && this.layout ? this.layout.rect(inst) : null; }

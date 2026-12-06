@@ -1,3 +1,4 @@
+import { startTour } from './tour.js';
 import { WI } from './wowicons.js';
 let X;
 const I = {
@@ -36,7 +37,7 @@ const MENUS = [
   ['Tools', ['tools.connect', 'tools.options', '-', 'tools.extDir']],
   ['Extensions', ['ext.manage', 'ext.submit', 'extlist']],
   ['Window', ['win.closeAll', 'win.closeOthers', '-', 'winlist']],
-  ['Help', ['help.updates', 'help.wiki', '-', 'help.about']]
+  ['Help', ['help.tour', '-', 'help.problem', 'help.suggest', '-', 'help.updates', 'help.wiki', '-', 'help.about']]
 ];
 
 function closeMenus() { document.querySelectorAll('.vsmenu-drop').forEach(x => x.remove()); document.querySelectorAll('#menubar .mi.open').forEach(x => x.classList.remove('open')); X.S.menuOpen = false; }
@@ -78,7 +79,14 @@ export function buildBars() {
     mb.append(mi);
   }
   const srch = h('div', { class: 'vssearch' }, ic('search'), h('input', { placeholder: 'Search (Ctrl+Q)', id: 'vsq', onkeydown: e => { if (e.key === 'Enter') quickSearch(e.target.value); if (e.key === 'Escape') e.target.blur(); } }));
-  mb.append(srch, h('span', { class: 'title', id: 'vstitle' }, 'nvSE'), h('span', { class: 'grow' }), h('span', { id: 'acct', class: 'acct', onclick: e => accountMenu(e) }));
+  mb.append(srch, h('span', { class: 'title', id: 'vstitle' }, 'nvSE'), h('span', { class: 'grow' }), h('button', { class: 'fbk', title: 'Provide feedback', onclick: e => fbkMenu(e) }, h('span', { class: 'fi fi-fb' })), h('span', { id: 'acct', class: 'acct', onclick: e => accountMenu(e) }));
+  function fbkMenu(e) {
+    document.querySelectorAll('.fbm').forEach(m => m.remove());
+    const r = e.currentTarget.getBoundingClientRect();
+    const m = h('div', { class: 'ctx fbm' }, h('div', { onclick: () => { m.remove(); runCmd('help.problem'); } }, h('span', { class: 'fi fi-bug' }), 'Report a problem'), h('div', { onclick: () => { m.remove(); runCmd('help.suggest'); } }, h('span', { class: 'fi fi-sug' }), 'Provide a suggestion'));
+    document.body.append(m); m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 6) + 'px'; m.style.top = r.bottom + 4 + 'px';
+    setTimeout(() => window.addEventListener('mousedown', function off(ev) { if (!m.contains(ev.target)) { m.remove(); window.removeEventListener('mousedown', off); } }), 0);
+  }
   window.addEventListener('mousedown', e => { if (!e.target.closest('.vsmenu-drop')) closeMenus(); });
   const tb = document.getElementById('toolbar');
   const b = (icon, title, id, cls) => h('button', { class: 'tbb' + (cls ? ' ' + cls : ''), title, onclick: () => runCmd(id) }, ic(icon));
@@ -205,11 +213,15 @@ function registerCommands() {
   cmd('tools.connect', 'Connect Game…', () => X.connectWizard());
   cmd('tools.options', 'Options…', () => X.showPanel('settings', true));
   cmd('tools.extDir', 'Open Extensions Folder', () => wd.ext.openDir());
-  cmd('ext.manage', 'Manage Extensions…', () => wd.app.openLauncher().catch(() => wd.ext.openDir().then(() => X.toast('Launcher not found, so I opened the extensions folder instead.'))));
+  cmd('ext.manage', 'Manage Extensions…', () => wd.app.openLauncher('--tab=components').catch(() => wd.ext.openDir().then(() => X.toast('Launcher not found, so I opened the extensions folder instead.'))));
   cmd('win.closeAll', 'Close All Tabs', async () => { for (const p of S.tabs.slice()) await X.closeTab(p); });
   cmd('win.closeOthers', 'Close All But This', async () => { for (const p of S.tabs.slice()) if (p !== S.active) await X.closeTab(p); }, '', hasFile);
   cmd('ext.submit', 'Submit Module or Plugin…', () => submitExtension());
   cmd('help.updates', 'Check for Updates', async () => { const r = await wd.update.check(); X.toast(r.status === 'current' ? 'You have the latest version.' : r.status === 'error' ? 'Update check failed: ' + r.error : r.status === 'idle' ? 'Updates are checked in the installed app.' : 'Update ' + (r.version || '') + ': ' + r.status); });
+  const fb = k => wd.app.openLauncher('--report=' + k).catch(er => X.toast(er.message, true));
+  cmd('help.tour', 'Guided Tour', () => startTour(X));
+  cmd('help.problem', 'Report a Problem…', () => fb('problem'));
+  cmd('help.suggest', 'Provide a Suggestion…', () => fb('suggestion'));
   cmd('help.wiki', 'Warcraft Wiki API Reference', () => X.openLink('https://warcraft.wiki.gg/wiki/World_of_Warcraft_API'));
   cmd('help.about', 'About nvSE', async () => { const v = await wd.app.version(); X.modal('About nvSE', [X.h('div', {}, 'nvSE - Nolvus Visual Studio Editor ' + v), X.h('div', { class: 'note' }, '© 2026 Nolvus. All rights reserved.')], [{ label: 'OK', value: null }]); });
   cmd('nav.back', 'Navigate Backward', () => navGo('back'), 'Ctrl+-');
