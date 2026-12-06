@@ -1,3 +1,4 @@
+local WD = rawget(_G, "WD_FNS")
 local A = WD_APIDEF or {}
 local noop = function() end
 local function nsIndex(name)
@@ -73,9 +74,9 @@ UnitClass = function(u) if isTarget(u) then return 'Warrior', 'WARRIOR', 1 end r
 UnitGUID = (function(o) return function(u) if isTarget(u) then return 'Creature-0-0000-0000-00000-31146-0000000000' end return o(u) end end)(UnitGUID)
 UnitIsUnit = (function(o) return function(a, b) if isTarget(a) and isTarget(b) then return true end return o(a, b) end end)(UnitIsUnit)
 
-def('UnitXP', function(u) return 18450 end)
+def('UnitXP', function(u) return 0 end)
 def('UnitXPMax', function(u) return 52300 end)
-def('GetXPExhaustion', function() return 9000 end)
+def('GetXPExhaustion', function() return nil end)
 def('IsXPUserDisabled', function() return false end)
 def('UnitHealthPercent', function(u, usePredicted, curve) local m = UnitHealthMax(u) if m == 0 then return 0 end local p = UnitHealth(u) / m if curve and curve.Evaluate then return curve:Evaluate(p) end return p * 100 end)
 def('UnitPowerPercent', function(u, pt, usePredicted, curve) local m = UnitPowerMax(u, pt) if m == 0 then return 0 end local p = UnitPower(u, pt) / m if curve and curve.Evaluate then return curve:Evaluate(p) end return p * 100 end)
@@ -927,3 +928,55 @@ do
   end
   for _, k in ipairs(names) do rawset(_G, k, wrapUnit(rawget(_G, k))) end
 end
+if WD.hasSpellData() then
+  local function sp(k) if k == nil then return end return WD.spell(k) end
+  local function link(id, name) return '|cff71d5ff|Hspell:' .. id .. ':0|h[' .. name .. ']|h|r' end
+  local CS = rawget(_G, 'C_Spell') or C_Spell
+  if type(CS) == 'table' then
+    local S = {}
+    S.GetSpellInfo = function(k) local id, name, _, icon = sp(k) if not id then return nil end return { name = name, iconID = icon, originalIconID = icon, castTime = 0, minRange = 0, maxRange = 0, spellID = id } end
+    S.GetSpellName = function(k) local _, name = sp(k) return name end
+    S.GetSpellTexture = function(k) local id, _, _, icon = sp(k) if id then return icon, icon end end
+    S.GetSpellSubtext = function(k) local id, _, sub = sp(k) if id then return sub end end
+    S.DoesSpellExist = function(k) return sp(k) ~= nil end
+    S.GetSpellIDForSpellIdentifier = function(k) return (sp(k)) end
+    S.IsSpellPassive = function(k) local id, _, _, _, at = sp(k) return id ~= nil and bit.band(at, 0x40) ~= 0 end
+    S.GetSpellLink = function(k) local id, name = sp(k) if id then return link(id, name) end end
+    S.GetSpellLevelLearned = function(k) local id = sp(k) return id and WD.spellLevel(id) or 0 end
+    S.IsSpellDataCached = function(k) return sp(k) ~= nil end
+    S.RequestLoadSpellData = function() end
+    S.GetSpellDescription = function(k) if sp(k) then return '' end end
+    S.GetBaseSpell = function(k) return (sp(k)) end
+    S.GetOverrideSpell = function(k) return (sp(k)) end
+    for k, f in pairs(S) do rawset(CS, k, f) end
+  end
+  local function item(i) return WD.bookAt(i) end
+  local CB = rawget(_G, 'C_SpellBook') or C_SpellBook
+  if type(CB) == 'table' then
+    local B = {}
+    local function skillIndexOf(slot) for t = 1, WD.tabN() do local _, _, off, n = WD.tab(t) if slot > off and slot <= off + n then return t end end end
+    B.GetNumSpellBookSkillLines = function() return WD.tabN() end
+    B.GetSpellBookSkillLineInfo = function(t) local name, icon, off, n = WD.tab(t) if not name then return nil end return { name = name, iconID = icon, itemIndexOffset = off, numSpellBookItems = n, isGuild = false, shouldHide = false } end
+    B.GetSpellBookItemInfo = function(i, bank) if bank == 1 then return nil end local id = item(i) if not id then return nil end local _, name, sub, icon, at = WD.spell(id) return { actionID = id, spellID = id, itemType = 1, name = name, subName = sub, iconID = icon, isPassive = bit.band(at, 0x40) ~= 0, isOffSpec = false, skillLineIndex = skillIndexOf(i) } end
+    B.GetSpellBookItemName = function(i, bank) if bank == 1 then return nil end local id = item(i) if not id then return nil end local _, name, sub = WD.spell(id) return name, sub end
+    B.GetSpellBookItemTexture = function(i, bank) if bank == 1 then return nil end local id = item(i) if not id then return nil end local _, _, _, icon = WD.spell(id) return icon end
+    B.GetSpellBookItemLevelLearned = function(i, bank) local id = bank ~= 1 and item(i) return id and WD.spellLevel(id) or 0 end
+    B.GetSpellBookItemLink = function(i, bank) local id = bank ~= 1 and item(i) if id then local _, name = WD.spell(id) return link(id, name), id end end
+    B.GetSpellBookItemSkillLineIndex = function(i, bank) if bank ~= 1 then return skillIndexOf(i) end end
+    B.IsSpellBookItemPassive = function(i, bank) local id = bank ~= 1 and item(i) if not id then return false end local _, _, _, _, at = WD.spell(id) return bit.band(at, 0x40) ~= 0 end
+    B.IsSpellBookItemOffSpec = function() return false end
+    B.IsSpellBookItemLowRank = function() return false end
+    B.GetSkillLineIndexByID = function(line) for t = 1, WD.tabN() do local _, _, _, _, l = WD.tab(t) if l == line then return t end end end
+    B.FindSpellBookSlotForSpell = function(k) local id = sp(k) if not id then return nil end for i = 1, WD.bookN() do if WD.bookAt(i) == id then return i, 0 end end end
+    B.IsSpellInSpellBook = function(k) return B.FindSpellBookSlotForSpell(k) ~= nil end
+    B.IsSpellKnown = function(k, bank) if bank == 1 then return false end local id = sp(k) return id ~= nil and WD.spellKnown(id) end
+    B.IsSpellKnownOrInSpellBook = B.IsSpellKnown
+    B.HasPetSpells = function() return nil end
+    B.GetCurrentLevelSpells = function(lvl) local r, i = {}, 1 while true do local id = WD.lvlSpell(lvl, i) if not id then break end r[i] = id i = i + 1 end return r end
+    for k, f in pairs(B) do rawset(CB, k, f) end
+  end
+  rawset(_G, 'IsSpellKnown', function(id, pet) if pet then return false end return WD.spellKnown(id) end)
+  rawset(_G, 'IsPlayerSpell', function(id) return WD.spellKnown(id) end)
+  rawset(_G, 'IsSpellKnownOrOverridesKnown', function(id, pet) if pet then return false end return WD.spellKnown(id) end)
+end
+rawset(_G, "WD_FNS", nil)

@@ -4,6 +4,7 @@ import { RESOLUTIONS } from '../designer.js';
 import { GAMES, tocTargets, pickGame, gameOfProduct } from './flavor.js';
 
 let uiFilesCache = null;
+let spellCache = null;
 
 export async function runAddon(X) {
   const { S, wd, toast, base } = X;
@@ -46,10 +47,11 @@ export async function runAddon(X) {
     if (prod) {
       runLog('This addon is made for ' + GAMES[game].label + ', so Run mode is switching to that game version.');
       await X.switchFlavor(prod.product);
-      uiFilesCache = null; RunView.lazyCache = null;
+      uiFilesCache = null; spellCache = null; RunView.lazyCache = null;
     }
   }
   if (!uiFilesCache) uiFilesCache = await wd.wow.uiFiles(['.lua']).catch(() => []);
+  if (!spellCache) spellCache = await wd.wow.spells().catch(() => null);
   const svKey = 'wd.run.sv.' + root.toLowerCase();
   let f = S.files.get(key);
   if (!f) {
@@ -67,6 +69,7 @@ export async function runAddon(X) {
   f.view = new RunView(f.host, {
     data: S.data, api: S.api, dir: S.project, name, resolutions: RESOLUTIONS, res: [1920, 1080],
     player: S.settings.runPlayer || null,
+    spells: spellCache,
     game,
     tocText, read, readDep,
     uiFiles: uiFilesCache,

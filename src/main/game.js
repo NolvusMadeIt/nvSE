@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { LocalCasc, readBuildInfo } = require('./casc');
 const { decodeBLP, encodePNG } = require('./blp');
-const { buildAtlasTable, readWDC5 } = require('./wdc5');
+const { buildAtlasTable, readWDC5, readSpellSubtext } = require('./wdc5');
 
 class Game {
   constructor(cacheDir, listfilePath) {
@@ -11,7 +11,7 @@ class Game {
     this.casc = null;
     this.byPath = null;
     this.byId = null;
-    this.atlas = null; this.npcs = null;
+    this.atlas = null; this.npcs = null; this.spells = null;
     this.key = null;
   }
 
@@ -49,7 +49,7 @@ class Game {
     this.dir = path.join(this.cacheDir, this.key.replace(/[^\w.-]/g, '_'));
     fs.mkdirSync(path.join(this.dir, 'tex'), { recursive: true });
     this.loadListfile();
-    this.atlas = null;
+    this.atlas = null; this.spells = null;
     return { product: this.casc.product, build: this.key };
   }
 
@@ -121,6 +121,47 @@ class Game {
     }
     this.npcs = out;
     if (out.length) fs.writeFileSync(cf, JSON.stringify(out));
+    return out;
+  }
+
+  spellTable() {
+    if (this.spells) return this.spells;
+    if (!this.casc || !this.dir) return null;
+    const cf = path.join(this.dir, 'spells4.json');
+    if (fs.existsSync(cf)) { try { this.spells = JSON.parse(fs.readFileSync(cf, 'utf8')); return this.spells; } catch (e) { void e; } }
+    const out = { n: {}, l: {}, a: [] };
+    const nameBuf = this.readRaw(1990283);
+    if (!nameBuf) return out;
+    for (const r of readWDC5(nameBuf)) { const nm = r.str(0); if (nm) out.n[r.id] = [nm, '', 0, 0]; }
+    const sub = this.readRaw(1140089);
+    if (sub) { try { for (const [id, t] of readSpellSubtext(sub)) if (out.n[id] && t) out.n[id][1] = t; } catch (e) { void e; } }
+    const misc = this.readRaw(1003144);
+    if (misc) for (const r of readWDC5(misc)) { const id = r.rel; const icon = r.v[10]; if (id && out.n[id] && !(r.v[1])) { if (icon && !out.n[id][2]) out.n[id][2] = icon; const at = Array.isArray(r.v[0]) ? r.v[0][0] : r.v[0]; out.n[id][3] = at >>> 0; } }
+    const lv = this.readRaw(1140079);
+    if (lv) for (const r of readWDC5(lv)) { if (r.rel && !r.v[0]) out.l[r.rel] = r.v[3] || r.v[4] || 0; }
+    const sla = this.readRaw(1266278);
+    if (sla) {
+      const rows = readWDC5(sla, true);
+      const ix = rows.idIndex;
+      for (const r of rows) {
+        const v = r.v;
+        const first = v[0], last = v[v.length - 1];
+        const rm = Array.isArray(first) && ix > 0 ? first : Array.isArray(last) ? last : [0, 0];
+        out.a.push([v[ix + 2], v[ix + 1], v[ix + 4] >>> 0, rm[0] >>> 0, (rm[1] || 0) >>> 0, v[ix + 6], v[ix + 3]]);
+      }
+    }
+    out.s = {};
+    const sl = this.readRaw(1240935);
+    if (sl) {
+      const used = new Set(out.a.map(a => a[1]));
+      for (const r of readWDC5(sl)) {
+        if (!used.has(r.id)) continue;
+        const k = r.v.indexOf(r.id);
+        out.s[r.id] = [r.str(0) || '', k >= 0 ? r.v[k + 2] || 0 : 0, k >= 0 ? r.v[k + 1] || 0 : 0, k >= 0 ? r.v[k + 6] >>> 0 : 0];
+      }
+    }
+    this.spells = out;
+    try { fs.writeFileSync(cf, JSON.stringify(out)); } catch (e) { void e; }
     return out;
   }
 

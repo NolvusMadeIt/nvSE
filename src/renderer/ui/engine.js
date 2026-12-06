@@ -326,6 +326,7 @@ function readVisual(r, srcs, data) {
     const g = kid(s, 'Gradient');
     if (g) r.gradient = { orientation: (g.getAttribute('orientation') || 'HORIZONTAL').toUpperCase(), min: readColor(kid(g, 'MinColor')), max: readColor(kid(g, 'MaxColor')) };
   }
+  r.solid = !!(r.color && !r.file && !r.atlas);
   r.horizTile = bool(r.attrs.horizTile); r.vertTile = bool(r.attrs.vertTile);
   r.alphaMode = (r.attrs.alphaMode || 'BLEND').toUpperCase();
   r.desaturated = bool(r.attrs.desaturated);

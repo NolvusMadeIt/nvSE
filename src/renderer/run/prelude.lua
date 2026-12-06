@@ -1,5 +1,6 @@
 local debug = debug
 local WD = ...
+WD_FNS = WD
 WD_lazy = WD.lazy
 WD_animTpl = WD.animTpl
 local call, wdprint, wderr, wdev = WD.call, WD.print, WD.err, WD.ev

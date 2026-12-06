@@ -68,7 +68,7 @@ function drawTexture(ctx, reg, rect, data, k, alpha) {
   const W = x1 - x0, H = y1 - y0;
   if (W <= 0 || H <= 0) { ctx.restore(); return; }
   if (!src) {
-    if (reg.color) {
+    if (reg.color && (reg.colorTex || reg.solid || reg._bar)) {
       const c = reg.color;
       ctx.fillStyle = `rgb(${c[0] * 255},${c[1] * 255},${c[2] * 255})`;
       ctx.fillRect(x0, y0, W, H);
@@ -235,7 +235,7 @@ export function render(ctx, roots, data, opts) {
     ctx.save();
     let c = f._clip;
     while (c) { const cr = lay.rect(c); ctx.beginPath(); ctx.rect(cr.l * k, cr.t * k, (cr.r - cr.l) * k, (cr.b - cr.t) * k); ctx.clip(); c = c._clip; }
-    if (f.type === 'statusbar' && f.BarTexture && !f.BarTexture.color && f.barColor) f.BarTexture.color = f.barColor;
+    if (f.type === 'statusbar' && f.BarTexture && !f.BarTexture.color && f.barColor) { f.BarTexture.color = f.barColor; f.BarTexture._bar = true; }
     for (const reg of sortedRegions(f)) {
       if (!regionVisible(reg, f, state)) continue;
       const rr = lay.rect(reg);

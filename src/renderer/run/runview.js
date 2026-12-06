@@ -64,7 +64,7 @@ export class RunView {
     this.stopLoop();
     const o = this.o;
     const rt = new Runtime({
-      data: o.data, api: o.api, dir: o.dir, name: o.name, player: o.player, projectId: o.projectId, game: o.game,
+      data: o.data, api: o.api, dir: o.dir, name: o.name, player: o.player, spells: o.spells, projectId: o.projectId, game: o.game,
       uiScale: () => this.uiScale,
       screen: () => { const g = this.geometry(); return [g.uw, g.uh]; },
       onPrint: s => o.onPrint(s), onWarn: s => o.onWarn(s), onError: p => o.onError(p),

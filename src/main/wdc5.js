@@ -1,4 +1,4 @@
-function readWDC5(b) {
+function readWDC5(b, withIdx) {
   if (b.toString('latin1', 0, 4) !== 'WDC5') throw new Error('Not WDC5');
   let o = 136;
   const h = [];
@@ -92,7 +92,33 @@ function readWDC5(b) {
     for (const [nid, src] of copies) { const x = byId.get(src); if (x) out.push({ ...x, id: nid }); }
     recbase += s.nrec * rs;
   }
+  if (withIdx) out.idIndex = idx;
   return out;
+}
+
+function readSpellSubtext(b) {
+  const o = 136;
+  const flags = b.readUInt16LE(o + 36);
+  const sc = b.readUInt32LE(o + 64);
+  const res = new Map();
+  if (!(flags & 1)) { for (const r of readWDC5(b)) res.set(r.id, r.str(0)); return res; }
+  let q0 = o + 68;
+  for (let i = 0; i < sc; i++) {
+    const h = q0 + i * 40;
+    const nrec = b.readUInt32LE(h + 12), ore = b.readUInt32LE(h + 20), idls = b.readUInt32LE(h + 24), rels = b.readUInt32LE(h + 28), omc = b.readUInt32LE(h + 32), ctc = b.readUInt32LE(h + 36);
+    void nrec;
+    if (!omc) continue;
+    let q = ore;
+    const ids = []; for (let k = 0; k < idls / 4; k++) ids.push(b.readUInt32LE(q + k * 4)); q += idls;
+    const copies = []; for (let k = 0; k < ctc; k++) copies.push([b.readUInt32LE(q + k * 8), b.readUInt32LE(q + k * 8 + 4)]); q += ctc * 8;
+    const om = []; for (let k = 0; k < omc; k++) om.push([b.readUInt32LE(q + k * 6), b.readUInt16LE(q + k * 6 + 4)]); q += omc * 6;
+    if (rels) { const n = b.readUInt32LE(q); q += 12 + 8 * n; }
+    const oid = []; for (let k = 0; k < omc; k++) oid.push(b.readUInt32LE(q + k * 4));
+    const idl = ids.length ? ids : oid;
+    om.forEach(([ofs, sz], k) => { if (!sz) return; const e = b.indexOf(0, ofs); res.set(idl[k], b.toString('utf8', ofs, e < 0 || e > ofs + sz ? ofs + sz : e)); });
+    for (const [nid, src] of copies) if (res.has(src)) res.set(nid, res.get(src));
+  }
+  return res;
 }
 
 function buildAtlasTable(atlasBuf, memberBuf) {
@@ -109,4 +135,4 @@ function buildAtlasTable(atlasBuf, memberBuf) {
   return table;
 }
 
-module.exports = { readWDC5, buildAtlasTable };
+module.exports = { readWDC5, buildAtlasTable, readSpellSubtext };

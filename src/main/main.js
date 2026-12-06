@@ -121,6 +121,7 @@ h('wow:connect', (root, product) => {
 h('wow:status', () => game.casc ? { product: game.casc.product, build: game.key, root: settings.wowRoot } : null);
 h('wow:atlas', () => game.atlasTable());
 h('wow:npcs', () => game.npcTable());
+h('wow:spells', () => game.spellTable());
 h('wow:readText', p => game.readText(p));
 h('wow:bundle', () => {
   const cached = game.cacheGet('uibundle.json');

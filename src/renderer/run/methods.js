@@ -180,16 +180,16 @@ export function makeMethods(rt) {
   };
   const setTex = (t, v, a2, a3) => {
     t.atlas = null; t.atlasInfo = null; t.gradient = null; t.tc8 = null;
-    if (v == null || v === '') { t.file = null; t.color = t.colorTex ? null : t.color; t.colorTex = false; }
-    else if (typeof v === 'number') { t.file = String(v); t.fileID = v; t.colorTex = false; }
-    else { t.file = String(v); t.fileID = null; t.colorTex = false; }
+    if (v == null || v === '') { t.file = null; t.color = (t.colorTex || t.solid) ? null : t.color; t.colorTex = false; t.solid = false; }
+    else if (typeof v === 'number') { t.file = String(v); t.fileID = v; t.colorTex = false; t.solid = false; }
+    else { t.file = String(v); t.fileID = null; t.colorTex = false; t.solid = false; }
     t.texCoords = null;
     ch();
   };
   const setAtlas = (t, name, useSize) => {
     if (name == null || name === '') { t.atlas = null; t.atlasInfo = null; ch(); return; }
     const a = rt.data.atlas[lc(name)];
-    t.file = null; t.atlas = name; t.atlasInfo = a || null; t.texCoords = null; t.tc8 = null; t.colorTex = false;
+    t.file = null; t.atlas = name; t.atlasInfo = a || null; t.texCoords = null; t.tc8 = null; t.colorTex = false; t.solid = false;
     if (a && useSize) t.size = { w: a.w, h: a.h };
     if (a) { t.horizTile = !!a.tilesH; t.vertTile = !!a.tilesV; }
     ch();

@@ -113,9 +113,64 @@ P.natives = function () {
     const p = this.o.player || {};
     const cls = (p.class || 'WARLOCK').toUpperCase();
     const c = CLASSES[cls] || [9, 'Warlock'];
-    const d = { name: p.name || 'Tester', realm: p.realm || 'Dalaran', class: cls, classID: c[0], className: c[1], race: p.race || 'Orc', raceFile: p.raceFile || 'Orc', raceID: p.raceID || 2, level: p.level || 80, faction: p.faction || 'Horde' };
+    const d = { name: p.name || 'Tester', realm: p.realm || 'Dalaran', class: cls, classID: c[0], className: c[1], race: p.race || 'Orc', raceFile: p.raceFile || 'Orc', raceID: p.raceID || 2, level: p.level || 1, faction: p.faction || 'Horde' };
     return d[f];
   });
+  const spellsOf = () => {
+    if (this._sp !== undefined) return this._sp;
+    const t = this.o.spells;
+    if (!t || !t.n) { this._sp = null; return null; }
+    const p = this.o.player || {};
+    const cls = (p.class || 'WARLOCK').toUpperCase();
+    const classID = (CLASSES[cls] || [9])[0], raceID = p.raceID || 2, level = p.level || 1;
+    const cb = (1 << (classID - 1)) >>> 0;
+    const known = new Set(), lineOf = new Map();
+    for (const [sp, line, cm, rlo, rhi, acq, minRank] of t.a) {
+      if (acq !== 1 && acq !== 2) continue;
+      if (cm && !(cm & cb)) continue;
+      const anyRace = !rlo && !rhi;
+      if (!anyRace && !(raceID <= 32 ? (rlo >>> (raceID - 1)) & 1 : (rhi >>> (raceID - 33)) & 1)) continue;
+      if (!cm && anyRace) continue;
+      if (acq === 1 && minRank > 1) continue;
+      const lv = t.l[sp];
+      if (lv && lv > level) continue;
+      if (!t.n[sp]) continue;
+      known.add(sp); if (!lineOf.has(sp)) lineOf.set(sp, line);
+    }
+    const sl = t.s || {};
+    const classLines = new Set();
+    for (const a of t.a) if (a[2] & cb && sl[a[1]] && sl[a[1]][2] === 7 && (sl[a[1]][3] & 0x400)) classLines.add(a[1]);
+    const vis = id => !((t.n[id][3] || 0) & 0xC0);
+    const ord = (a, b) => ((t.l[a] || 0) - (t.l[b] || 0)) || (t.n[a][0] < t.n[b][0] ? -1 : t.n[a][0] > t.n[b][0] ? 1 : a - b);
+    const general = [...known].filter(id => vis(id) && !classLines.has(lineOf.get(id))).sort(ord);
+    const tabs = [{ name: 'General', icon: 136830, ids: general }];
+    for (const ln of [...classLines].sort((a, b) => sl[a][0] < sl[b][0] ? -1 : 1)) tabs.push({ name: sl[ln][0], icon: sl[ln][1] || 136235, line: ln, ids: [...known].filter(id => vis(id) && lineOf.get(id) === ln).sort(ord) });
+    const book = []; for (const tb of tabs) { tb.off = book.length; book.push(...tb.ids); }
+    let byName = null;
+    const nameId = nm => {
+      if (!byName) { byName = new Map(); for (const id of known) byName.set(t.n[id][0].toLowerCase(), +id); }
+      const k = String(nm).toLowerCase();
+      if (byName.has(k)) return byName.get(k);
+      for (const id in t.n) if (t.n[id][0].toLowerCase() === k) { byName.set(k, +id); return +id; }
+      byName.set(k, 0); return 0;
+    };
+    this._sp = { t, known, book, tabs, nameId, cls: r => !!(r[2] & cb) && (r[5] === 1 || r[5] === 2 || r[5] === 0) };
+    return this._sp;
+  };
+  this.fn('spell', k => {
+    const S = spellsOf(); if (!S || k == null) return undefined;
+    let id = typeof k === 'number' ? k : (/^\d+$/.test(String(k)) ? +k : S.nameId(k));
+    const r = id && S.t.n[id]; if (!r) return undefined;
+    return this.multi(id, r[0], r[1] || "", r[2] || 136243, (r[3] || 0) & 0xFF);
+  });
+  this.fn('spellKnown', id => { const S = spellsOf(); return !!(S && S.known.has(+id)); });
+  this.fn('bookN', () => { const S = spellsOf(); return S ? S.book.length : 0; });
+  this.fn('bookAt', i => { const S = spellsOf(); return S ? S.book[i - 1] : undefined; });
+  this.fn('hasSpellData', () => !!spellsOf());
+  this.fn('tabN', () => { const S = spellsOf(); return S ? S.tabs.length : 0; });
+  this.fn('tab', i => { const S = spellsOf(); const tb = S && S.tabs[i - 1]; return tb ? this.multi(tb.name, tb.icon, tb.off, tb.ids.length, tb.line || 0) : undefined; });
+  this.fn('lvlSpell', (lv, i) => { const S = spellsOf(); if (!S) return undefined; if (!S.byLv) S.byLv = new Map(); let a = S.byLv.get(lv); if (!a) { a = []; const seen = new Set(); for (const r of S.t.a) { const id = r[0]; if (seen.has(id) || S.t.l[id] !== lv || !S.cls(r)) continue; seen.add(id); a.push(id); } S.byLv.set(lv, a); } return a[i - 1]; });
+  this.fn('spellLevel', id => { const S = spellsOf(); return S ? S.t.l[id] || 0 : 0; });
   this.fn('meta', (a, k) => { const t = lc(a) === lc(this.o.name) ? this.toc : (this.depTocs && this.depTocs.get(lc(a))); return t ? t[lc(k)] : undefined; });
   this.fn('lodDep', a => !!(this.lodSet && this.lodSet.has(lc(a))));
   this.fn('lazy', k => this.lazyLoad(k));
