@@ -1,3 +1,4 @@
+import { VSICONS } from './vsicons.js';
 import './styles.css';
 import { monaco, ctx as mctx, lint } from './monaco.js';
 import { loadGame } from './gameload.js';
@@ -89,7 +90,7 @@ function buildShell() {
     h('div', { id: 'menubar' }),
     h('div', { id: 'toolbar' }),
     h('div', { id: 'main' },
-      h('nav', { id: 'activity' }, [['files', 'Solution Explorer'], ['git', 'Git Changes'], ['gitrepo', 'Git Repository'], ['tools', 'Toolbox'], ['tex', 'Textures and atlases'], ['api', 'WoW API'], ['gear', 'Settings']].map(([n, t]) => h('div', { class: 'act', 'data-p': n === 'gear' ? 'settings' : n, title: t, onclick: () => showPanel(n === 'gear' ? 'settings' : n) }, h('span', { class: 'codicon codicon-' + ({ files: 'files', git: 'source-control', gitrepo: 'git-commit', tools: 'tools', tex: 'file-media', api: 'book', gear: 'settings-gear' })[n] })))),
+      h('nav', { id: 'activity' }, [['files', 'Solution Explorer'], ['git', 'Git Changes'], ['gitrepo', 'Git Repository'], ['tools', 'Toolbox'], ['tex', 'Textures and atlases'], ['api', 'WoW API'], ['gear', 'Settings']].map(([n, t]) => h('div', { class: 'act', 'data-p': n === 'gear' ? 'settings' : n, title: t, onclick: () => showPanel(n === 'gear' ? 'settings' : n) }, h('span', { class: 'vsi', html: VSICONS[n] })))),
       h('aside', { id: 'side' }),
       h('section', { id: 'center' },
         h('div', { id: 'tabs' }),

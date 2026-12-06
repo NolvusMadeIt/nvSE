@@ -433,3 +433,6 @@ body.sashing webview, body.sashing iframe, body.sashing canvas { pointer-events:
 .run-status { color: #89d185; margin-left: 4px; white-space: nowrap; }
 .run-stage { flex: 1; position: relative; overflow: hidden; }
 .run-stage canvas { position: absolute; inset: 0; outline: none; }
+#activity .act .vsi { display:flex; width:24px; height:24px; color:#c5c5c5; opacity:.75; }
+#activity .act.on .vsi, #activity .act:hover .vsi { color:#ffffff; opacity:1; }
+#activity .act .vsi svg { width:24px; height:24px; stroke:none; stroke-width:0; fill:none; }
