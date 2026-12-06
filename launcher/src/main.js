@@ -158,7 +158,7 @@ async function selfUpdate() {
   await expand(path.join(tmp, 'l.zip'), path.join(tmp, 'f'));
   const target = path.dirname(process.execPath), exe = process.execPath;
   const script = path.join(tmp, 'apply.cmd');
-  fs.writeFileSync(script, ['@echo off', ':wait', `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`, `robocopy "${path.join(tmp, 'f')}" "${target}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul`, `start "" "${exe}"`, ''].join('\r\n'));
+  fs.writeFileSync(script, ['@echo off', ':wait', `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`, `robocopy "${path.join(tmp, 'f')}" "${target}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul`, `start "" "${exe}"`, `(goto) 2>nul & rmdir /s /q "${tmp}"`, ''].join('\r\n'));
   spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   app.quit();
   return true;
@@ -181,7 +181,7 @@ async function updateAll() {
   const ins = installedExts(), done = [];
   for (const r of cache.registry || []) if (ins[r.id] && newer(r.version, ins[r.id].version)) { await installExt(r.id); done.push(r.name || r.id); }
   const v = installedVersion();
-  if (v && cache.release && newer(cache.release.version, v)) { await installApp(); done.push('nvSE'); }
+  if (v && cache.release && newer(cache.release.version, v) && !(await appRunning())) { await installApp(); done.push('nvSE'); }
   return { ...status(), updated: done };
 }
 function submit() {

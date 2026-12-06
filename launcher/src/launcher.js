@@ -72,7 +72,7 @@ document.addEventListener('click', e => {
   e.preventDefault();
   const a = t.dataset.a, id = t.dataset.id;
   if (a === 'install' || a === 'update') { t.disabled = true; run('installApp').then(r => r && toast('nvSE ' + S.installed + ' is installed.')); }
-  else if (a === 'launch') run('launch');
+  else if (a === 'launch') { t.disabled = true; run('updateAll').then(() => run('launch')).finally(() => { t.disabled = false; }); }
   else if (a === 'more') moreMenu(t);
   else if (a === 'pick') run('pickDir');
   else if (a === 'xi') { t.disabled = true; run('installExt', id).then(r => r && toast('Installed. Restart nvSE to load it.')); }
@@ -88,5 +88,6 @@ $('#selfupd').onclick = () => run('selfUpdate');
 $('#closeon').onchange = e => run('setCloseOnLaunch', e.target.checked);
 L.onState(s => { S = s; render(); });
 L.onProgress(p => { prog[p.id] = p; const host = document.querySelector(`[data-id="${p.id}"]`)?.closest('.card') || (p.id === 'app' ? document.querySelector('.card') : null); if (host) { host.querySelectorAll('.bar,.pt').forEach(x => x.remove()); host.querySelector('.ci').insertAdjacentHTML('beforeend', bar(p.id)); } });
-run('status').then(() => run('check'));
+async function autoUpdate() { if (S && S.self && S.self.latest) { await run('selfUpdate'); return; } const r = await run('updateAll'); if (r && r.updated && r.updated.length) toast('Updated ' + r.updated.join(', ') + '.'); }
+run('status').then(() => run('check')).then(autoUpdate);
 window.addEventListener('focus', () => run('status'));
