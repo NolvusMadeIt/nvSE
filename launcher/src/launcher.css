@@ -219,3 +219,14 @@ select:disabled { border-image-source:url(./wow/dd-btn-disabled.png) !important;
 .exr .ei { width: 32px; height: 32px; flex: none; }
 .exn { flex: 1; min-width: 0; font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #fff; }
 .exd { font-family: 'Segoe UI', sans-serif; font-size: 13px; color: #c8b98f; margin-top: 2px; }
+/* readable ink on parchment */
+.card .cn { color: #1a0d00; font-weight: 600; }
+.card .iv { color: #1f1000; }
+.card .iv.ok { color: #0d4a00; font-weight: 600; }
+.card .cd, .card .iu { color: #1a0d00; }
+.card .path { color: #2b1a08; }
+.card .ck { font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #2b1a08; }
+.card .path a, .card .ck a, .card a { color: #7a0f00; font-weight: 600; }
+.card .cn, .card .iv, .card .cd, .card .path, .card .ck, .card .iu { text-shadow: 0 1px 0 rgba(255,240,200,.45); }
+.wk .wn, .cr .wn { color: #1a0d00; font-weight: 600; }
+.wk .wd, .cr .wd { color: #2b1a08; }
