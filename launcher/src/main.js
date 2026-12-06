@@ -4,13 +4,16 @@ const fs = require('original-fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
+const STUDIO = (() => { if (process.platform !== 'win32') return null; try { if (fs.existsSync('E:\\')) return 'E:\\Nolvus Studio Editor'; } catch (e) { void e; } return null; })();
+const DATA = STUDIO ? path.join(STUDIO, 'Data') : app.getPath('appData');
+if (STUDIO) { const tmp = path.join(STUDIO, 'Temp'); try { fs.mkdirSync(tmp, { recursive: true }); } catch (e) { void e; } process.env.TEMP = tmp; process.env.TMP = tmp; app.setPath('temp', tmp); app.setPath('crashDumps', path.join(DATA, 'Crashpad')); }
 
 { const o = path.join(app.getPath('appData'), 'VS WoW Developer Launcher'), n = path.join(app.getPath('appData'), 'nvSE Launcher'); try { if (fs.existsSync(o) && !fs.existsSync(n)) fs.renameSync(o, n); } catch {} }
-app.setPath('userData', path.join(app.getPath('appData'), 'nvSE Launcher'));
+app.setPath('userData', path.join(DATA, 'nvSE Launcher'));
 { const o = path.join(app.getPath('appData'), 'VS WoW Developer'), n = path.join(app.getPath('appData'), 'nvSE'); try { if (fs.existsSync(o) && !fs.existsSync(n)) fs.renameSync(o, n); } catch {} }
 const REPO = 'NolvusMadeIt/nvSE-Installer';
 const APP_EXE = 'nvSE.exe';
-const EXT_DIR = () => path.join(app.getPath('appData'), 'nvSE', 'extensions');
+const EXT_DIR = () => path.join(DATA, 'nvSE', 'extensions');
 const CFG = () => path.join(app.getPath('userData'), 'launcher.json');
 const UA = { 'User-Agent': 'nvSE-Launcher', Accept: 'application/vnd.github+json' };
 let win, cfg = {}, cache = { release: null, registry: null, self: null, checked: 0 }, busy = null;
@@ -20,7 +23,7 @@ function saveCfg() { fs.mkdirSync(path.dirname(CFG()), { recursive: true }); fs.
 function defaultDir() {
   const sib = path.join(path.dirname(process.execPath), '..', 'nvSE');
   if (app.isPackaged && fs.existsSync(path.join(sib, APP_EXE))) return path.resolve(sib);
-  return path.join(process.env.LOCALAPPDATA || app.getPath('home'), 'Programs', 'nvSE');
+  return STUDIO ? path.join(STUDIO, 'nvSE') : path.join(process.env.LOCALAPPDATA || app.getPath('home'), 'Programs', 'nvSE');
 }
 const installDir = () => cfg.installDir || defaultDir();
 function newer(a, b) {
@@ -118,7 +121,7 @@ async function uninstallApp() {
 }
 function launchToken() {
   const t = crypto.randomBytes(24).toString('hex');
-  const f = path.join(app.getPath('appData'), 'nvSE', 'launch.token');
+  const f = path.join(DATA, 'nvSE', 'launch.token');
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, JSON.stringify({ t, at: Date.now() }));
   return { ...process.env, NVSE_LAUNCH_TOKEN: t };

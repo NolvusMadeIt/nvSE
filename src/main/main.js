@@ -7,11 +7,14 @@ const updater = require('./updater');
 const gitx = require('./git');
 const github = require('./github');
 const ext = require('./ext');
+const STUDIO = (() => { if (process.platform !== 'win32') return null; try { if (fs.existsSync('E:\\')) return 'E:\\Nolvus Studio Editor'; } catch (e) { void e; } return null; })();
+const DATA = STUDIO ? path.join(STUDIO, 'Data') : app.getPath('appData');
+if (STUDIO) { const tmp = path.join(STUDIO, 'Temp'); try { fs.mkdirSync(tmp, { recursive: true }); } catch (e) { void e; } process.env.TEMP = tmp; process.env.TMP = tmp; app.setPath('temp', tmp); app.setPath('crashDumps', path.join(DATA, 'Crashpad')); }
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'wowtex', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true } }, { scheme: 'wdext', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 { const o = path.join(app.getPath('appData'), 'VS WoW Developer'), n = path.join(app.getPath('appData'), 'nvSE'); try { if (fs.existsSync(o) && !fs.existsSync(n)) fs.renameSync(o, n); } catch {} }
-if (!process.argv.some(a => a.startsWith('--user-data-dir'))) app.setPath('userData', path.join(app.getPath('appData'), 'nvSE'));
+if (!process.argv.some(a => a.startsWith('--user-data-dir'))) app.setPath('userData', path.join(DATA, 'nvSE'));
 const userDir = () => app.getPath('userData');
 const settingsFile = () => path.join(userDir(), 'settings.json');
 let settings = {};
@@ -63,7 +66,7 @@ function createWindow() {
 
 function fromLauncher() {
   if (!app.isPackaged) return true;
-  const f = path.join(app.getPath('appData'), 'nvSE', 'launch.token');
+  const f = path.join(DATA, 'nvSE', 'launch.token');
   let ok = false;
   try { const d = JSON.parse(fs.readFileSync(f, 'utf8')); ok = !!process.env.NVSE_LAUNCH_TOKEN && d.t === process.env.NVSE_LAUNCH_TOKEN && (d.exp ? Date.now() < d.exp : Date.now() - d.at < 120000); } catch (e) { void e; }
   try { fs.rmSync(f, { force: true }); } catch (e) { void e; }
@@ -72,7 +75,7 @@ function fromLauncher() {
 }
 function openLauncher() {
   const la = process.env.LOCALAPPDATA || app.getPath('home');
-  const c = [path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvse-launcher', 'nvSE Launcher.exe')];
+  const c = [path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe'), ...(STUDIO ? [path.join(STUDIO, 'nvSE Launcher', 'nvSE Launcher.exe')] : []), path.join(la, 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvse-launcher', 'nvSE Launcher.exe')];
   const exe = c.find(x => { try { return fs.existsSync(x); } catch (e) { return false; } });
   if (exe) { require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); return true; }
   return false;
@@ -283,7 +286,7 @@ h('project:openTerminal', d => { require('child_process').spawn('cmd.exe', ['/c'
 h('app:openLauncher', () => {
   const exe = path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe');
   const alt = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe');
-  const f = [exe, alt].find(x => fs.existsSync(x));
+  const f = [exe, ...(STUDIO ? [path.join(STUDIO, 'nvSE Launcher', 'nvSE Launcher.exe')] : []), alt].find(x => fs.existsSync(x));
   if (!f) throw new Error('The nvSE Launcher is not installed.');
   shell.openPath(f); return true;
 });

@@ -52,7 +52,7 @@ function apply(relaunch) {
   const exe = process.execPath;
   const script = path.join(os.tmpdir(), 'vswowdev-update', 'apply.cmd');
   const tok = require('crypto').randomBytes(24).toString('hex');
-  if (relaunch) { const tf = path.join(require('electron').app.getPath('appData'), 'nvSE', 'launch.token'); fs.mkdirSync(path.dirname(tf), { recursive: true }); fs.writeFileSync(tf, JSON.stringify({ t: tok, at: Date.now(), exp: Date.now() + 900000 })); }
+  if (relaunch) { const tf = path.join(path.dirname(require('electron').app.getPath('userData')), 'nvSE', 'launch.token'); fs.mkdirSync(path.dirname(tf), { recursive: true }); fs.writeFileSync(tf, JSON.stringify({ t: tok, at: Date.now(), exp: Date.now() + 900000 })); }
   fs.writeFileSync(script, [
     '@echo off',
     ':wait',
