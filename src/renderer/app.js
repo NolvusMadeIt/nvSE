@@ -98,8 +98,8 @@ function buildShell() {
       h('aside', { id: 'side' }),
       h('section', { id: 'center' },
         h('div', { id: 'tabs' }),
-        h('div', { id: 'workarea', class: 'code' }, h('div', { id: 'editor-host' }), h('div', { id: 'dcol' }, h('div', { id: 'viewbar', class: 'hidden' }), h('div', { id: 'dstage' }, h('div', { id: 'design-host' }), h('div', { id: 'live-host' }))), h('div', { id: 'media-view' }), h('div', { id: 'page-view' }), h('div', { id: 'welcome' }))),
-      h('aside', { id: 'inspector' }, h('div', { id: 'hier', class: 'tree' }), h('div', { id: 'props' }))),
+        h('div', { id: 'workarea', class: 'code' }, h('div', { id: 'editor-host' }), h('div', { id: 'dcol' }, h('div', { id: 'dstage' }, h('div', { id: 'design-host' }), h('div', { id: 'live-host' }))), h('div', { id: 'media-view' }), h('div', { id: 'page-view' }), h('div', { id: 'welcome' }))),
+      h('aside', { id: 'inspector' }, h('div', { id: 'viewbar', class: 'hidden' }), h('div', { id: 'hier', class: 'tree' }), h('div', { id: 'props' }))),
     h('footer', { id: 'status' }, h('span', { id: 'st-proj' }, 'No addon open'), h('span', { class: 'grow' }), h('span', { id: 'st-pos' }), h('span', { id: 'st-lang' }), h('span', { id: 'st-game' })),
     h('div', { id: 'toasts' }));
   S.editor = monaco.editor.create($('#editor-host'), {
@@ -362,6 +362,7 @@ function activate(p) {
   $('#welcome').style.display = p ? 'none' : 'flex';
   $('#media-view').style.display = f && f.media ? 'flex' : 'none';
   $('#page-view').style.display = f && f.page ? 'block' : 'none';
+  if (!p && designerTab() && designerTab().live) { S.editor.setModel(null); renderTabs(); layoutDesigner(); return; }
   if (!p) { S.editor.setModel(null); wa.className = 'code'; $('#viewbar').classList.add('hidden'); $('#inspector').classList.remove('on'); renderTabs(); renderWelcome(); return; }
   if (f.page) {
     wa.className = 'page'; $('#viewbar').classList.add('hidden'); $('#inspector').classList.remove('on');
@@ -489,9 +490,11 @@ function closeDesignerCol() {
 function layoutDesigner(reload) {
   const p = S.active, f = p && S.files.get(p);
   const wa = $('#workarea');
-  if (!f || f.page || f.media) return;
   const c = designerTab();
-  wa.className = c ? (c.live ? 'live' : 'split') : 'code';
+  const noCode = !f || f.page || f.media;
+  if (noCode && !(c && c.live)) { if (/live/.test(wa.className)) { activate(S.active); return; } renderViewbar(); return; }
+  if (noCode) { $('#welcome').style.display = 'none'; $('#media-view').style.display = 'none'; $('#page-view').style.display = 'none'; }
+  wa.className = c ? (c.live ? (noCode ? 'live liveonly' : 'live') : 'split') : 'code';
   $('#inspector').classList.toggle('on', !!c && !c.live);
   if (c) {
     if (c.live && c.runHost && c.runHost.parentNode !== $('#live-host')) { $('#live-host').innerHTML = ''; $('#live-host').append(c.runHost); }
@@ -511,13 +514,13 @@ function stopLive(c) {
   if (c.runHost) c.runHost.remove();
   c.runHost = null;
   $('#live-host').innerHTML = '';
+  updatePreviewBtn(c);
 }
 async function livePreview() {
   if (!S.project) { toast('Open an addon folder first.'); return; }
   let c = designerTab();
   if (!c) { await openDesigner(); c = designerTab(); if (!c) return; }
   if (c.live) { stopLive(c); layoutDesigner(true); return; }
-  if (!S.active || !S.files.get(S.active) || S.files.get(S.active).page || S.files.get(S.active).media) { const t = c.target || S.tabs.find(x => S.files.get(x) && S.files.get(x).model); if (t) await openFile(t); }
   await saveAll();
   c.live = true;
   c.runHost = h('div', { class: 'live-run' });
@@ -526,35 +529,36 @@ async function livePreview() {
   try { v = await runAddonTab(CTXREF.ctx, { host: c.runHost }); } catch (e) { console.error(e); toast('Live Preview failed: ' + e.message, true); }
   if (!v) { stopLive(c); layoutDesigner(true); return; }
   c.runView = v;
+  renderViewbar();
 }
 function renderViewbar() {
   const vb = $('#viewbar');
   const c = designerTab();
-  if (!c) { vb.classList.add('hidden'); return; }
+  updatePreviewBtn(c);
+  if (!c || c.live) { vb.classList.add('hidden'); return; }
   vb.classList.remove('hidden'); vb.innerHTML = '';
   const d = S.designer;
   const xmls = projectXmls();
   const rel = p => p.slice((S.project || '').length + 1);
-  const row1 = h('div', { class: 'vbrow' }), row2 = h('div', { class: 'vbrow' });
-  row1.append(h('b', { class: 'vbt' }, 'Designer'));
-  if (!c.live) {
-    row1.append(h('select', { title: 'The XML file you are designing', onchange: async e => { await setDesignTarget(c, e.target.value); layoutDesigner(true); } },
+  const row = (label, ...kids) => h('div', { class: 'vbrow' }, h('span', { class: 'vbl' }, label), ...kids);
+  const full = 'flex:1;min-width:0;width:auto;max-width:none';
+  vb.append(h('div', { class: 'vbhead' }, h('b', { class: 'vbt' }, 'Designer'), h('div', { style: 'flex:1' }),
+    h('button', { class: 'ib', title: 'Close the designer (View > Designer opens it again)', onclick: () => closeDesignerCol() }, '\u2715')));
+  vb.append(row('File', h('select', { style: full, title: 'The XML file you are designing', onchange: async e => { await setDesignTarget(c, e.target.value); layoutDesigner(true); } },
       xmls.length ? xmls.map(p => h('option', { value: p, selected: p === c.target }, rel(p))) : h('option', { value: '' }, 'No XML files')),
-      h('button', { title: 'Open this file in the code editor', onclick: () => c.target && openFile(c.target) }, 'View Code'));
-  } else row1.append(h('span', { style: 'color:#9d9d9d' }, 'Running ' + base(S.project) + ' from its .toc'));
-  row1.append(h('div', { style: 'flex:1' }),
-    h('button', { class: c.live ? 'primary' : '', title: 'Live Preview (Ctrl+Alt+B): runs the whole addon from its .toc so frames made in Lua and XML show up and work', onclick: () => livePreview() }, c.live ? 'Stop Preview' : 'Live Preview'),
-    h('button', { class: 'ib', title: 'Close the designer column (View > Designer opens it again)', onclick: () => closeDesignerCol() }, '✕'));
-  vb.append(row1);
-  if (c.live) return;
-  const resSel = h('select', { onchange: e => { d.res = e.target.value.split('x').map(Number); d.zoom = 0; wd.settings.set({ res: e.target.value }); d.draw(); } },
-    RESOLUTIONS.map(([w, hh]) => h('option', { value: w + 'x' + hh, selected: d.res[0] === w && d.res[1] === hh }, w + ' × ' + hh)));
-  const sv = h('span', { style: 'width:34px;color:#9d9d9d' }, d.uiScale.toFixed(2));
-  const scale = h('input', { type: 'range', min: '0.64', max: '1.15', step: '0.01', value: String(d.uiScale), style: 'width:110px', oninput: e => { d.uiScale = +e.target.value; sv.textContent = d.uiScale.toFixed(2); d.draw(); }, onchange: () => wd.settings.set({ uiScale: d.uiScale }) });
-  row2.append(resSel, h('span', { style: 'color:#9d9d9d' }, 'UI scale'), scale, sv,
-    h('button', { onclick: () => { d.zoom = 0; d.panX = d.panY = 0; d.draw(); } }, 'Fit'), h('button', { onclick: () => { d.zoom = 1; d.panX = d.panY = 0; d.draw(); } }, '100%'),
-    h('label', { style: 'display:flex;gap:4px;align-items:center' }, h('input', { type: 'checkbox', checked: d.showHidden, onchange: e => { d.showHidden = e.target.checked; d.draw(); } }), 'Show hidden'));
-  vb.append(row2);
+    h('button', { title: 'Open this file in the code editor', onclick: () => c.target && openFile(c.target) }, 'View Code')));
+  vb.append(row('Screen', h('select', { style: full, onchange: e => { d.res = e.target.value.split('x').map(Number); d.zoom = 0; wd.settings.set({ res: e.target.value }); d.draw(); } },
+    RESOLUTIONS.map(([w, hh]) => h('option', { value: w + 'x' + hh, selected: d.res[0] === w && d.res[1] === hh }, w + ' \u00d7 ' + hh)))));
+  const sv = h('span', { style: 'width:38px;text-align:right;color:#9d9d9d' }, d.uiScale.toFixed(2));
+  vb.append(row('UI scale', h('input', { type: 'range', min: '0.64', max: '1.15', step: '0.01', value: String(d.uiScale), style: full, oninput: e => { d.uiScale = +e.target.value; sv.textContent = d.uiScale.toFixed(2); d.draw(); }, onchange: () => wd.settings.set({ uiScale: d.uiScale }) }), sv));
+  vb.append(row('Zoom', h('button', { onclick: () => { d.zoom = 0; d.panX = d.panY = 0; d.draw(); } }, 'Fit'), h('button', { onclick: () => { d.zoom = 1; d.panX = d.panY = 0; d.draw(); } }, '100%'), h('div', { style: 'flex:1' }),
+    h('label', { style: 'display:flex;gap:6px;align-items:center' }, h('input', { type: 'checkbox', checked: d.showHidden, onchange: e => { d.showHidden = e.target.checked; d.draw(); } }), 'Show hidden')));
+}
+
+function updatePreviewBtn(c) {
+  const b = document.getElementById('lpbtn'); if (!b) return;
+  const on = !!(c && c.live);
+  b.classList.toggle('on', on); b.lastChild.textContent = on ? 'Stop Preview' : 'Live Preview';
 }
 
 function renderHier() {

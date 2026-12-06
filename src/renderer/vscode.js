@@ -47,7 +47,7 @@ export function applyLayout() {
   const side = document.getElementById('side');
   if (L.side) { if (!X.S.panel) X.showPanel(X.S.lastPanel || 'files', true); else side.classList.remove('hidden'); }
   else { if (X.S.panel) X.S.lastPanel = X.S.panel; side.classList.add('hidden'); X.S.panel = null; document.querySelectorAll('#activity .act').forEach(a => a.classList.remove('on')); }
-  document.getElementById('bpanel').classList.toggle('hidden', !L.panel);
+  const bpn = document.getElementById('bpanel'); if (bpn) bpn.classList.toggle('hidden', !L.panel);
   const set = (id, n, on) => { const b = document.getElementById(id); if (b) { b.firstChild.className = 'codicon codicon-' + n + (on ? '' : '-off'); b.classList.toggle('on', on); } };
   set('tg-side', 'layout-sidebar-left', L.side); set('tg-panel', 'layout-panel', L.panel); 
   if (L.panel) renderPanel();
@@ -76,7 +76,7 @@ function updateProblemCount() {
 function renderPanel() {
   const { h } = X;
   document.querySelectorAll('.bp-tab').forEach(t => t.classList.toggle('on', t.dataset.k === L.bpTab));
-  const b = document.getElementById('bp-body'); b.innerHTML = '';
+  const b = document.getElementById('bp-body'); if (!b) return; b.innerHTML = '';
   updateProblemCount();
   if (L.bpTab === 'output') { b.append(h('pre', { class: 'bp-out' }, OUT.join('\n'))); b.scrollTop = b.scrollHeight; return; }
   const ms = X.monaco.editor.getModelMarkers({});
@@ -363,6 +363,7 @@ export function initVSCode(ctx) {
   X = ctx;
   registerVSCodeCommands();
   titleControls();
+  buildSecondary();
   addSashes();
   if (X.wd.app.onFlush) X.wd.app.onFlush(async () => { try { await flushSession(); } finally { X.wd.app.flushed(); } });
 }

@@ -93,7 +93,7 @@ body.th-wow select.pgv:not([multiple]):not([size]) { min-height:28px; height:28p
 body.th-wow .modal { position:relative; overflow:visible; background:#0d0b08 url(./wow/dialog-bg-dark.png) repeat; border:0; box-shadow:none; border-image:url(./wow/metal-frame.png) 150 150 64 150 / 75px 75px 32px 75px / 17px 12px 4px 12px stretch; padding-top:22px; }
 body.th-wow .modal h3 { position:absolute; left:40px; right:40px; top:0; height:21px; line-height:21px; padding:0; border:0; text-align:center; font:600 14px 'Segoe UI', sans-serif; color:#ffd100; text-shadow:0 1px 1px #000; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 body.th-wow .modal .wf-x { display:block; position:absolute; top:-1px; right:-3px; width:24px; height:25px; min-height:0; border:0; padding:0; background:url(./wow/exit.png) center/24px 25px no-repeat; cursor:pointer; }
-body.th-wow .modal .wf-x:hover { background-image:url(./wow/exit-hl.png), url(./wow/exit.png); }
+body.th-wow .modal .wf-x:hover { background-image:url(./wow/exit-hl.png), url(./wow/exit.png); background-blend-mode:screen, normal; }
 body.th-wow .modal .wf-x:active { background-image:url(./wow/exit-down.png); }
 body.th-wow .modal .mb { max-height:calc(90vh - 120px); overflow:auto; padding:16px 20px; gap:14px; }
 body.th-wow .modal .mf { border-top:1px solid rgba(255,209,0,.2); padding:12px 20px 14px; gap:10px; }

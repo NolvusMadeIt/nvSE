@@ -45,6 +45,18 @@ async function check() {
   return state;
 }
 
+function hiddenApply(vbs, o) {
+  const q = s => String(s).replace(/"/g, '""');
+  const L = [
+    'Set sh = CreateObject("WScript.Shell")', 'Set wmi = GetObject("winmgmts:\\\\.\\root\\cimv2")', 'Set fso = CreateObject("Scripting.FileSystemObject")',
+    `Do While wmi.ExecQuery("Select ProcessId From Win32_Process Where ProcessId=${Number(o.pid)}").Count > 0`, '  WScript.Sleep 500', 'Loop',
+    `sh.Run "robocopy ""${q(o.src)}"" ""${q(o.target)}"" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP", 0, True`];
+  if (o.env) for (const [k, v] of Object.entries(o.env)) L.push(`sh.Environment("Process")("${k}") = "${q(v)}"`);
+  if (o.exe) L.push(`sh.Run """${q(o.exe)}""", 1, False`);
+  L.push('On Error Resume Next', `fso.DeleteFolder "${q(o.cleanup)}", True`, '');
+  fs.writeFileSync(vbs, '\ufeff' + L.join('\r\n'), 'utf16le');
+  spawn('wscript.exe', ['//B', '//Nologo', vbs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
 function apply(relaunch) {
   if (state.status !== 'ready' || state.applied) return false;
   state.applied = true;
@@ -53,15 +65,7 @@ function apply(relaunch) {
   const script = path.join(os.tmpdir(), 'vswowdev-update', 'apply.cmd');
   const tok = require('crypto').randomBytes(24).toString('hex');
   if (relaunch) { const tf = path.join(path.dirname(require('electron').app.getPath('userData')), 'nvSE', 'launch.token'); fs.mkdirSync(path.dirname(tf), { recursive: true }); fs.writeFileSync(tf, JSON.stringify({ t: tok, at: Date.now(), exp: Date.now() + 900000 })); }
-  fs.writeFileSync(script, [
-    '@echo off',
-    ':wait',
-    `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)`,
-    `robocopy "${state.dir}" "${target}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul`,
-    relaunch ? `set NVSE_LAUNCH_TOKEN=${tok}&& start "" "${exe}"` : '',
-    `rmdir /S /Q "${path.dirname(state.dir)}"`,
-    ''].join('\r\n'));
-  const vbs = script.replace(/\.cmd$/, '.vbs'); fs.writeFileSync(vbs, '\ufeffCreateObject("WScript.Shell").Run "cmd.exe /c ""' + script + '""", 0, False\r\n', 'utf16le'); spawn('wscript.exe', ['//B', '//Nologo', vbs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  hiddenApply(script.replace(/\.cmd$/, '.vbs'), { pid: process.pid, src: state.dir, target, exe: relaunch ? exe : null, env: relaunch ? { NVSE_LAUNCH_TOKEN: tok } : null, cleanup: path.dirname(state.dir) });
   return true;
 }
 

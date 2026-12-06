@@ -183,7 +183,7 @@ $('#selfupd').onclick = () => run('selfUpdate');
 $('#closeon').onchange = e => run('setCloseOnLaunch', e.target.checked);
 L.onState(s => { S = s; render(); });
 L.onProgress(p => { prog[p.id] = p; if (M) renderModify(); else $('#body').innerHTML = card(tab === 'installed'); });
-async function autoUpdate() { if (S && S.self && S.self.latest) { await run('selfUpdate'); return; } if (S && S.update && S.update.mode === 'manual') return; const r = await run('updateAll'); if (r && r.updated && r.updated.length) toast('Updated ' + r.updated.join(', ') + '.'); }
+async function autoUpdate() { const self = S && S.self && S.self.latest; if (!(S && S.update && S.update.mode === 'manual')) { const r = await run('updateAll'); if (r && r.updated && r.updated.length && !self) toast('Updated ' + r.updated.join(', ') + '.'); } if (self) await run('selfUpdate'); }
 run('status').then(() => { if (!isInst()) tab = 'available'; render(); if (pendTab) { const t = pendTab; pendTab = null; doTab(t); } }).then(() => run('check')).then(autoUpdate);
 window.addEventListener('focus', () => { if (!M) run('status'); });
 let pendTab = null;

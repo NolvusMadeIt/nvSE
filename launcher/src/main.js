@@ -238,15 +238,25 @@ function toggleExt(id) {
   if (m.disabled) delete m.disabled; else m.disabled = true;
   fs.writeFileSync(f, JSON.stringify(m, null, 2)); return status();
 }
+function hiddenApply(vbs, o) {
+  const q = s => String(s).replace(/"/g, '""');
+  const L = [
+    'Set sh = CreateObject("WScript.Shell")', 'Set wmi = GetObject("winmgmts:\\\\.\\root\\cimv2")', 'Set fso = CreateObject("Scripting.FileSystemObject")',
+    `Do While wmi.ExecQuery("Select ProcessId From Win32_Process Where ProcessId=${Number(o.pid)}").Count > 0`, '  WScript.Sleep 500', 'Loop',
+    `sh.Run "robocopy ""${q(o.src)}"" ""${q(o.target)}"" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP", 0, True`];
+  if (o.env) for (const [k, v] of Object.entries(o.env)) L.push(`sh.Environment("Process")("${k}") = "${q(v)}"`);
+  if (o.exe) L.push(`sh.Run """${q(o.exe)}""", 1, False`);
+  L.push('On Error Resume Next', `fso.DeleteFolder "${q(o.cleanup)}", True`, '');
+  fs.writeFileSync(vbs, '\ufeff' + L.join('\r\n'), 'utf16le');
+  spawn('wscript.exe', ['//B', '//Nologo', vbs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
 async function selfUpdate() {
   if (!cache.self || !newer(cache.self.version, app.getVersion())) return false;
   const tmp = path.join(os.tmpdir(), 'vswd-launcher-self'); fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
   await download(cache.self.url, path.join(tmp, 'l.zip'), 'self', 'Updating launcher');
   await expand(path.join(tmp, 'l.zip'), path.join(tmp, 'f'));
   const target = path.dirname(process.execPath), exe = process.execPath;
-  const script = path.join(tmp, 'apply.cmd');
-  fs.writeFileSync(script, ['@echo off', ':wait', `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)`, `robocopy "${path.join(tmp, 'f')}" "${target}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul`, `start "" "${exe}"`, `(goto) 2>nul & rmdir /s /q "${tmp}"`, ''].join('\r\n'));
-  const vbs = script.replace(/\.cmd$/, '.vbs'); fs.writeFileSync(vbs, '\ufeffCreateObject("WScript.Shell").Run "cmd.exe /c ""' + script + '""", 0, False\r\n', 'utf16le'); spawn('wscript.exe', ['//B', '//Nologo', vbs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  hiddenApply(path.join(tmp, 'apply.vbs'), { pid: process.pid, src: path.join(tmp, 'f'), target, exe, cleanup: tmp });
   app.quit();
   return true;
 }

@@ -95,6 +95,7 @@ export function buildBars() {
     b('undo', 'Undo (Ctrl+Z)', 'edit.undo'), b('redo', 'Redo (Ctrl+Y)', 'edit.redo'), h('span', { class: 'tsep' }),
     h('select', { id: 'flavorSel', title: 'Game version', onchange: e => X.switchFlavor(e.target.value) }),
     h('button', { class: 'tbb start', title: 'Install to WoW (F5)', onclick: () => runCmd('build.install') }, ic('play'), h('span', {}, 'Install to WoW')),
+    h('button', { class: 'tbb start lp', id: 'lpbtn', title: 'Live Preview (Ctrl+Alt+B): runs the whole addon from its .toc', onclick: () => runCmd('view.togglePreview') }, ic('play'), h('span', {}, 'Live Preview')),
     h('span', { class: 'tsep' }), b('gitrepo', 'Git Repository', 'view.gitRepo'), b('git', 'Git Changes', 'view.gitChanges'), b('github', 'Open in GitHub', 'git.openGithub'),
     h('span', { class: 'grow' }), h('span', { class: 'pill', id: 'gamepill', onclick: () => X.showPanel('settings') }, 'Game not connected'));
   renderAccount();
