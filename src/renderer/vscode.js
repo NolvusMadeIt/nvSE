@@ -283,14 +283,13 @@ export function flushSession() {
   const tabs = S.tabs.map(p => {
     const f = S.files.get(p) || {};
     if (f.page) return f.web ? { web: f.url || '', gh: p === 'github://browser' } : null;
-    if (f.designer) return { designer: f.target || '' };
     const t = { p };
     if (f.model && f.dirty) t.text = f.model.getValue();
     if (f.model && S.active === p && S.editor.getModel() === f.model) { const pos = S.editor.getPosition(); if (pos) t.pos = [pos.lineNumber, pos.column]; }
     else if (f.pos) t.pos = f.pos;
     return t;
   }).filter(Boolean);
-  const session = { project: S.project, tabs, active: S.active ? (S.files.get(S.active) && S.files.get(S.active).page ? S.tabs.filter(p => S.files.get(p) && S.files.get(p).page).indexOf(S.active) + 1000 * 0 + '#page' : S.active) : null, activeIdx: S.tabs.indexOf(S.active), layout: { side: L.side, panel: L.panel, secondary: L.secondary, bpTab: L.bpTab }, panel: S.panel || S.lastPanel || 'files', seOpen: [...(S.seOpen || [])], exOpen: S.exOpen || null };
+  const session = { project: S.project, tabs, active: S.active ? (S.files.get(S.active) && S.files.get(S.active).page ? S.tabs.filter(p => S.files.get(p) && S.files.get(p).page).indexOf(S.active) + 1000 * 0 + '#page' : S.active) : null, activeIdx: S.tabs.indexOf(S.active), layout: { side: L.side, panel: L.panel, secondary: L.secondary, bpTab: L.bpTab }, panel: S.panel || S.lastPanel || 'files', dtarget: S.dcol && S.dcol.target || null, seOpen: [...(S.seOpen || [])], exOpen: S.exOpen || null };
   S.settings.session = session;
   return X.wd.settings.set({ session });
 }
@@ -305,7 +304,6 @@ export async function restoreSession() {
     if (ss.project && await X.safe(() => X.wd.project.exists(ss.project))) await X.openProject(ss.project, { restore: true });
     S.seOpen = new Set(ss.seOpen || []);
     for (const t of ss.tabs || []) {
-      if (t.designer != null) { await X.openDesigner(t.designer || undefined); continue; }
       if (t.web != null) { if (t.gh) X.openGithub(t.web || undefined); else if (t.web) X.openWeb(t.web); continue; }
       const exists = await X.wd.project.exists(t.p).catch(() => false);
       if (!exists && t.text == null) continue;
@@ -315,6 +313,7 @@ export async function restoreSession() {
       if (f && f.model && t.text != null && t.text !== f.model.getValue()) f.model.setValue(t.text);
       if (f && t.pos) f.pos = t.pos;
     }
+    if (ss.dtarget && X.designerTab()) await X.openDesigner(ss.dtarget, { quiet: true });
     const target = S.tabs[ss.activeIdx] || S.tabs[S.tabs.length - 1] || null;
     if (target) X.activate(target);
     const f = target && S.files.get(target);

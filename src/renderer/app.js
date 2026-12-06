@@ -98,8 +98,7 @@ function buildShell() {
       h('aside', { id: 'side' }),
       h('section', { id: 'center' },
         h('div', { id: 'tabs' }),
-        h('div', { id: 'viewbar', class: 'hidden' }),
-        h('div', { id: 'workarea', class: 'code' }, h('div', { id: 'editor-host' }), h('div', { id: 'design-host' }), h('div', { id: 'live-host' }), h('div', { id: 'media-view' }), h('div', { id: 'page-view' }), h('div', { id: 'welcome' }))),
+        h('div', { id: 'workarea', class: 'code' }, h('div', { id: 'editor-host' }), h('div', { id: 'dcol' }, h('div', { id: 'viewbar', class: 'hidden' }), h('div', { id: 'dstage' }, h('div', { id: 'design-host' }), h('div', { id: 'live-host' }))), h('div', { id: 'media-view' }), h('div', { id: 'page-view' }), h('div', { id: 'welcome' }))),
       h('aside', { id: 'inspector' }, h('div', { id: 'hier', class: 'tree' }), h('div', { id: 'props' }))),
     h('footer', { id: 'status' }, h('span', { id: 'st-proj' }, 'No addon open'), h('span', { class: 'grow' }), h('span', { id: 'st-pos' }), h('span', { id: 'st-lang' }), h('span', { id: 'st-game' })),
     h('div', { id: 'toasts' }));
@@ -290,6 +289,9 @@ async function openProject(dir, opts) {
   $('#st-proj').textContent = base(dir);
   if (S.data) { S.data.localDir = dir; S.data.addonName = base(dir); }
   await indexProjectXml();
+  if (S.dcol) stopLive(S.dcol);
+  S.dcol = null;
+  if (dcol().on) await openDesigner(null, { quiet: true });
   if (opts && opts.restore) { if (S.panel === 'files') renderSide(); renderWelcome(); return; }
   if (S.panel !== 'files') showPanel('files', true); else renderSide();
   const toc = findToc();
@@ -297,7 +299,6 @@ async function openProject(dir, opts) {
   const lua = S.tree.children.find(n => !n.dir && /\.lua$/i.test(n.name));
   if (toc) await openFile(toc);
   if (lua) await openFile(lua.path);
-  if (xml) await openDesigner();
   renderWelcome();
 }
 
@@ -361,7 +362,6 @@ function activate(p) {
   $('#welcome').style.display = p ? 'none' : 'flex';
   $('#media-view').style.display = f && f.media ? 'flex' : 'none';
   $('#page-view').style.display = f && f.page ? 'block' : 'none';
-  if (f && f.designer) { showDesigner(f); renderTabs(); if (S.panel === 'files') renderSide(); VSC.activeChanged(); return; }
   if (!p) { S.editor.setModel(null); wa.className = 'code'; $('#viewbar').classList.add('hidden'); $('#inspector').classList.remove('on'); renderTabs(); renderWelcome(); return; }
   if (f.page) {
     wa.className = 'page'; $('#viewbar').classList.add('hidden'); $('#inspector').classList.remove('on');
@@ -374,9 +374,7 @@ function activate(p) {
   } else {
     S.editor.setModel(f.model);
     $('#st-lang').textContent = { lua: 'Lua', xml: 'WoW XML', toc: 'TOC' }[f.model.getLanguageId()];
-    wa.className = 'code';
-    $('#inspector').classList.remove('on');
-    renderViewbar();
+    layoutDesigner();
   }
   renderTabs();
   if (S.panel === 'files') renderSide();
@@ -393,13 +391,6 @@ function renderTabs() {
   for (const p of S.tabs) {
     const f = S.files.get(p) || {};
     const e = ext(p);
-    if (f.designer) {
-      const tf = f.target && S.files.get(f.target);
-      t.append(h('div', { class: 'tab' + (p === S.active ? ' on' : '') + (tf && tf.dirty ? ' dirty' : ''), title: 'Designer for ' + base(S.project || ''), onclick: () => activate(p), onauxclick: ev => { if (ev.button === 1) closeTab(p); } },
-        h('span', { class: 'ficon gh', html: '<span class="codicon codicon-layout"></span>' }), 'Designer',
-        h('span', { class: 'x', onclick: ev => { ev.stopPropagation(); closeTab(p); } })));
-      continue;
-    }
     t.append(h('div', { class: 'tab' + (p === S.active ? ' on' : '') + (f.dirty ? ' dirty' : ''), title: p, onclick: () => activate(p), onauxclick: ev => { if (ev.button === 1) closeTab(p); } },
       f.page ? h('span', { class: 'ficon gh', html: f.icon || '' }) : h('span', { class: 'ficon wi', html: wimg(LANG[e] ? wfKey(e) : 'media') }), f.page ? f.title : base(p),
       h('span', { class: 'x', onclick: ev => { ev.stopPropagation(); closeTab(p); } })));
@@ -408,7 +399,6 @@ function renderTabs() {
 
 async function closeTab(p, force) {
   const f = S.files.get(p);
-  if (f && f.designer) return closeDesigner(p, force);
   const held = designerHolds(p);
   if (f && f.dirty && !force && held) {
     const r = await modal('Unsaved changes', [h('div', {}, 'Save changes to ' + base(p) + '?')], [{ label: 'Cancel', value: 'c' }, { label: "Don't Save", value: 'n' }, { label: 'Save', cls: 'primary', value: 's' }]);
@@ -434,7 +424,6 @@ async function closeTab(p, force) {
 }
 
 async function saveFile(p) {
-  if (p && S.files.get(p) && S.files.get(p).designer) p = S.files.get(p).target;
   const f = p && S.files.get(p);
   if (!f || f.media || f.page) return;
   if (await safe(() => wd.project.write(p, f.model.getValue()), 'Save')) {
@@ -457,10 +446,10 @@ function designerChanged(text) {
 }
 
 const CTXREF = {};
-function designKey() { return 'design://' + (S.project || ''); }
-function designerTab() { const f = S.files.get(designKey()); return f && f.designer ? f : null; }
-function designTarget() { const f = designerTab(); return f && S.active === designKey() ? f.target : null; }
-function designerHolds(p) { const f = designerTab(); return !!(f && f.target === p); }
+function dcol() { if (!S.dcol) S.dcol = { on: S.settings.designerOn !== false, target: null, live: false }; return S.dcol; }
+function designerTab() { const c = dcol(); return S.project && c.on ? c : null; }
+function designTarget() { const c = designerTab(); return c ? c.target : null; }
+function designerHolds(p) { const c = designerTab(); return !!(c && c.target === p); }
 function projectXmls() {
   const out = [];
   const w = ns => ns.forEach(n => n.dir ? w(n.children) : /\.xml$/i.test(n.name) && out.push(n.path));
@@ -477,97 +466,95 @@ async function pickDesignTarget() {
   }
   return best;
 }
-async function setDesignTarget(f, p) {
+async function setDesignTarget(c, p) {
+  const old = c.target;
   if (p && !(await loadFile(p))) p = null;
-  f.target = p || null;
+  c.target = p || null;
+  if (old && old !== c.target && !S.tabs.includes(old)) { const of = S.files.get(old); if (of && !of.dirty) { if (of.model) of.model.dispose(); S.files.delete(old); } }
   S.designer.selected = null;
 }
-async function openDesigner(target) {
+async function openDesigner(target, opts) {
   if (!S.project) { toast('Open an addon folder first.'); return; }
-  const key = designKey();
-  let f = S.files.get(key);
-  if (!f) { f = { designer: true, target: null, live: false }; S.files.set(key, f); }
-  if (target) await setDesignTarget(f, target);
-  else if (!f.target || !S.files.get(f.target)) await setDesignTarget(f, await pickDesignTarget());
-  if (!S.tabs.includes(key)) S.tabs.push(key);
-  activate(key);
+  const c = dcol();
+  c.on = true; wd.settings.set({ designerOn: true });
+  if (target) await setDesignTarget(c, target);
+  else if (!c.target || !S.files.get(c.target)) await setDesignTarget(c, await pickDesignTarget());
+  if (!(opts && opts.quiet)) layoutDesigner(true);
 }
-function showDesigner(f) {
+function closeDesignerCol() {
+  const c = dcol();
+  stopLive(c); c.on = false; wd.settings.set({ designerOn: false });
+  layoutDesigner();
+}
+function layoutDesigner(reload) {
+  const p = S.active, f = p && S.files.get(p);
   const wa = $('#workarea');
-  const tf = f.target && S.files.get(f.target);
-  S.editor.setModel(tf && tf.model ? tf.model : null);
-  wa.className = f.live ? 'live' : 'design';
-  $('#inspector').classList.toggle('on', !f.live);
-  if (f.live && f.runHost && f.runHost.parentNode !== $('#live-host')) { $('#live-host').innerHTML = ''; $('#live-host').append(f.runHost); }
-  $('#st-lang').textContent = 'Designer';
-  if (!f.live) {
-    if (tf && tf.model) S.designer.setText(tf.model.getValue());
-    else { S.designer.setText('<Ui></Ui>'); }
-    renderProps(S.designer.selected);
-    setTimeout(() => S.designer.draw(), 0);
+  if (!f || f.page || f.media) return;
+  const c = designerTab();
+  wa.className = c ? (c.live ? 'live' : 'split') : 'code';
+  $('#inspector').classList.toggle('on', !!c && !c.live);
+  if (c) {
+    if (c.live && c.runHost && c.runHost.parentNode !== $('#live-host')) { $('#live-host').innerHTML = ''; $('#live-host').append(c.runHost); }
+    if (!c.live && (reload || S.designer.shownFor !== c.target)) {
+      const tf = c.target && S.files.get(c.target);
+      S.designer.shownFor = c.target;
+      S.designer.setText(tf && tf.model ? tf.model.getValue() : '<Ui></Ui>');
+      renderProps(S.designer.selected);
+    }
+    if (!c.live) setTimeout(() => S.designer.draw(), 0);
   }
   renderViewbar();
 }
-async function closeDesigner(p, force) {
-  const f = S.files.get(p);
-  const tf = f.target && S.files.get(f.target);
-  const inTabs = f.target && S.tabs.includes(f.target);
-  if (tf && tf.dirty && !inTabs && !force) {
-    const r = await modal('Unsaved changes', [h('div', {}, 'Save changes to ' + base(f.target) + '?')], [{ label: 'Cancel', value: 'c' }, { label: "Don't Save", value: 'n' }, { label: 'Save', cls: 'primary', value: 's' }]);
-    if (r === 'c' || r == null) return;
-    if (r === 's') await saveFile(f.target);
-  }
-  stopLive(f);
-  const i = S.tabs.indexOf(p);
-  if (i >= 0) S.tabs.splice(i, 1);
-  S.files.delete(p);
-  if (tf && !inTabs) { if (tf.model) tf.model.dispose(); S.files.delete(f.target); }
-  if (S.active === p) activate(S.tabs[Math.min(i, S.tabs.length - 1)] || null);
-  renderTabs();
-}
-function stopLive(f) {
-  if (f.runView) { try { f.runView.dispose(); } catch (e) { console.error(e); } }
-  f.runView = null; f.live = false;
-  if (f.runHost) f.runHost.remove();
-  f.runHost = null;
+function stopLive(c) {
+  if (c.runView) { try { c.runView.dispose(); } catch (e) { console.error(e); } }
+  c.runView = null; c.live = false;
+  if (c.runHost) c.runHost.remove();
+  c.runHost = null;
   $('#live-host').innerHTML = '';
 }
 async function livePreview() {
   if (!S.project) { toast('Open an addon folder first.'); return; }
-  let f = designerTab();
-  if (!f || S.active !== designKey()) { await openDesigner(); f = designerTab(); if (!f) return; }
-  if (f.live) { stopLive(f); showDesigner(f); return; }
+  let c = designerTab();
+  if (!c) { await openDesigner(); c = designerTab(); if (!c) return; }
+  if (c.live) { stopLive(c); layoutDesigner(true); return; }
+  if (!S.active || !S.files.get(S.active) || S.files.get(S.active).page || S.files.get(S.active).media) { const t = c.target || S.tabs.find(x => S.files.get(x) && S.files.get(x).model); if (t) await openFile(t); }
   await saveAll();
-  f.live = true;
-  f.runHost = h('div', { class: 'live-run' });
-  showDesigner(f);
-  const v = await runAddonTab(CTXREF.ctx, { host: f.runHost });
-  if (!v) { stopLive(f); showDesigner(f); return; }
-  f.runView = v;
+  c.live = true;
+  c.runHost = h('div', { class: 'live-run' });
+  layoutDesigner();
+  let v = null;
+  try { v = await runAddonTab(CTXREF.ctx, { host: c.runHost }); } catch (e) { console.error(e); toast('Live Preview failed: ' + e.message, true); }
+  if (!v) { stopLive(c); layoutDesigner(true); return; }
+  c.runView = v;
 }
 function renderViewbar() {
   const vb = $('#viewbar');
-  const f = S.active && S.files.get(S.active);
-  if (!f || !f.designer) { vb.classList.add('hidden'); return; }
+  const c = designerTab();
+  if (!c) { vb.classList.add('hidden'); return; }
   vb.classList.remove('hidden'); vb.innerHTML = '';
   const d = S.designer;
   const xmls = projectXmls();
   const rel = p => p.slice((S.project || '').length + 1);
-  if (!f.live) {
-    vb.append(h('span', { style: 'color:#9d9d9d' }, 'File'),
-      h('select', { title: 'The XML file you are designing', onchange: async e => { await setDesignTarget(f, e.target.value); showDesigner(f); } },
-        xmls.length ? xmls.map(p => h('option', { value: p, selected: p === f.target }, rel(p))) : h('option', { value: '' }, 'No XML files')),
-      h('button', { title: 'Open this file as code', onclick: () => f.target && openFile(f.target) }, 'View Code'));
-    const resSel = h('select', { onchange: e => { d.res = e.target.value.split('x').map(Number); d.zoom = 0; wd.settings.set({ res: e.target.value }); d.draw(); } },
-      RESOLUTIONS.map(([w, hh]) => h('option', { value: w + 'x' + hh, selected: d.res[0] === w && d.res[1] === hh }, w + ' × ' + hh)));
-    const sv = h('span', { style: 'width:30px;color:#9d9d9d' }, d.uiScale.toFixed(2));
-    const scale = h('input', { type: 'range', min: '0.64', max: '1.15', step: '0.01', value: String(d.uiScale), style: 'width:110px', oninput: e => { d.uiScale = +e.target.value; sv.textContent = d.uiScale.toFixed(2); d.draw(); }, onchange: () => wd.settings.set({ uiScale: d.uiScale }) });
-    vb.append(h('span', { style: 'color:#9d9d9d' }, 'Screen'), resSel, h('span', { style: 'color:#9d9d9d' }, 'UI scale'), scale, sv,
-      h('button', { onclick: () => { d.zoom = 0; d.panX = d.panY = 0; d.draw(); } }, 'Fit'), h('button', { onclick: () => { d.zoom = 1; d.panX = d.panY = 0; d.draw(); } }, '100%'),
-      h('label', { style: 'display:flex;gap:4px;align-items:center' }, h('input', { type: 'checkbox', checked: d.showHidden, onchange: e => { d.showHidden = e.target.checked; d.draw(); } }), 'Show hidden'));
-  } else vb.append(h('span', { style: 'color:#9d9d9d' }, 'Running ' + base(S.project) + ' from its .toc'));
-  vb.append(h('div', { style: 'flex:1' }),
-    h('button', { class: f.live ? 'primary' : '', title: 'Live Preview (Ctrl+Alt+B): runs the whole addon from its .toc so frames made in Lua and XML show up and work', onclick: () => livePreview() }, f.live ? 'Stop Preview' : 'Live Preview'));
+  const row1 = h('div', { class: 'vbrow' }), row2 = h('div', { class: 'vbrow' });
+  row1.append(h('b', { class: 'vbt' }, 'Designer'));
+  if (!c.live) {
+    row1.append(h('select', { title: 'The XML file you are designing', onchange: async e => { await setDesignTarget(c, e.target.value); layoutDesigner(true); } },
+      xmls.length ? xmls.map(p => h('option', { value: p, selected: p === c.target }, rel(p))) : h('option', { value: '' }, 'No XML files')),
+      h('button', { title: 'Open this file in the code editor', onclick: () => c.target && openFile(c.target) }, 'View Code'));
+  } else row1.append(h('span', { style: 'color:#9d9d9d' }, 'Running ' + base(S.project) + ' from its .toc'));
+  row1.append(h('div', { style: 'flex:1' }),
+    h('button', { class: c.live ? 'primary' : '', title: 'Live Preview (Ctrl+Alt+B): runs the whole addon from its .toc so frames made in Lua and XML show up and work', onclick: () => livePreview() }, c.live ? 'Stop Preview' : 'Live Preview'),
+    h('button', { class: 'ib', title: 'Close the designer column (View > Designer opens it again)', onclick: () => closeDesignerCol() }, '✕'));
+  vb.append(row1);
+  if (c.live) return;
+  const resSel = h('select', { onchange: e => { d.res = e.target.value.split('x').map(Number); d.zoom = 0; wd.settings.set({ res: e.target.value }); d.draw(); } },
+    RESOLUTIONS.map(([w, hh]) => h('option', { value: w + 'x' + hh, selected: d.res[0] === w && d.res[1] === hh }, w + ' × ' + hh)));
+  const sv = h('span', { style: 'width:34px;color:#9d9d9d' }, d.uiScale.toFixed(2));
+  const scale = h('input', { type: 'range', min: '0.64', max: '1.15', step: '0.01', value: String(d.uiScale), style: 'width:110px', oninput: e => { d.uiScale = +e.target.value; sv.textContent = d.uiScale.toFixed(2); d.draw(); }, onchange: () => wd.settings.set({ uiScale: d.uiScale }) });
+  row2.append(resSel, h('span', { style: 'color:#9d9d9d' }, 'UI scale'), scale, sv,
+    h('button', { onclick: () => { d.zoom = 0; d.panX = d.panY = 0; d.draw(); } }, 'Fit'), h('button', { onclick: () => { d.zoom = 1; d.panX = d.panY = 0; d.draw(); } }, '100%'),
+    h('label', { style: 'display:flex;gap:4px;align-items:center' }, h('input', { type: 'checkbox', checked: d.showHidden, onchange: e => { d.showHidden = e.target.checked; d.draw(); } }), 'Show hidden'));
+  vb.append(row2);
 }
 
 function renderHier() {
@@ -1066,7 +1053,7 @@ function findLua() {
 
 function needXml() {
   const f = designerTab();
-  if (!f || S.active !== designKey() || f.live || !f.target) { openDesigner(); toast('Pick the XML file to add it to in the Designer, then click it again.'); return false; }
+  if (!f || f.live || !f.target) { openDesigner(); toast('Pick the XML file to add it to in the Designer, then click it again.'); return false; }
   return true;
 }
 
@@ -1459,7 +1446,6 @@ function mdToHtml(md) {
 function insertText(t) {
   const f = S.active && S.files.get(S.active);
   if (!f || !f.model) { navigator.clipboard.writeText(t); toast('Copied ' + t); return; }
-  if (f.designer) { navigator.clipboard.writeText(t); toast('Copied ' + t); return; }
   const sel = S.editor.getSelection();
   S.editor.executeEdits('api', [{ range: sel, text: t, forceMoveMarkers: true }]);
   S.editor.focus();
@@ -1533,7 +1519,7 @@ async function connect(root, product) {
     S.iface = data.iface || S.iface;
     setGamePill(); fillFlavors();
     for (const [, f] of S.files) if (f.model) lint(f.model);
-    if (S.active === designKey()) activate(S.active);
+    if (designerTab()) layoutDesigner(true);
     renderSide();
     toast('Loaded ' + data.templates.size + ' templates, ' + Object.keys(data.atlas).length + ' atlases and ' + Object.keys(api.functions).length + ' API functions');
   } catch (e) { S.game = null; toast('Could not read the game: ' + e.message, true); setGamePill(); }
@@ -1638,7 +1624,7 @@ async function start() {
   });
   buildShell();
   if (wd.app.onOpenLink) wd.app.onOpenLink(u => openLink(u));
-  const CTX = { livePreview, S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity, renderTabs, openLink, openGithub, openWeb, ctxMenu, fileKind, openDesigner, designTarget, runAddon: () => runAddonTab(CTX) };
+  const CTX = { livePreview, S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity, renderTabs, openLink, openGithub, openWeb, ctxMenu, fileKind, openDesigner, designTarget, closeDesignerCol, designerTab, runAddon: () => runAddonTab(CTX) };
   CTXREF.ctx = CTX;
   initGh(CTX);
   VS = await initVS(CTX);

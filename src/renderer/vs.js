@@ -191,7 +191,7 @@ function registerCommands() {
   cmd('view.textures', 'Textures and Atlases', () => X.showPanel('tex', true));
   cmd('view.api', 'WoW API Browser', () => X.showPanel('api', true));
   cmd('view.props', 'Properties Window', () => X.openDesigner(/\.xml$/i.test(S.active || '') ? S.active : undefined), 'F4', () => !!S.project);
-  cmd('view.design', 'Designer', () => X.openDesigner(/\.xml$/i.test(S.active || '') ? S.active : undefined), 'Shift+F7', () => !!S.project);
+  cmd('view.design', 'Designer', () => { if (X.designerTab() && !/\.xml$/i.test(S.active || '')) X.closeDesignerCol(); else X.openDesigner(/\.xml$/i.test(S.active || '') ? S.active : undefined); }, 'Shift+F7', () => !!S.project);
   cmd('view.code', 'Code', () => { const t = X.designTarget(); if (t) X.openFile(t); }, 'F7', () => !!X.designTarget());
   cmd('git.clone', 'Clone Repository…', () => cloneDialog());
   cmd('git.create', 'Create Git Repository…', () => createRepoDialog(), '', () => hasProj() && !(S.git && S.git.repo));
