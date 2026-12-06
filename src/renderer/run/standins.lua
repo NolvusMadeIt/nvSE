@@ -2,7 +2,7 @@ local A = WD_APIDEF or {}
 local noop = function() end
 local function nsIndex(name)
   return function(t, k)
-    local f = A[name .. '.' .. k] or noop
+    local f = A[name .. '.' .. k] or (type(k) == 'string' and WD_apistub and WD_apistub(name .. '.' .. k)) or noop
     rawset(t, k, f)
     return f
   end
@@ -19,18 +19,44 @@ local prevIndex = gmt and gmt.__index
 setmetatable(_G, { __index = function(t, k)
   local v = prevIndex and prevIndex(t, k)
   if v ~= nil then
-    if type(k) == 'string' and k:sub(1, 2) == 'C_' and type(v) == 'table' then setmetatable(v, { __index = nsIndex(k) }) end
+    if type(k) == 'string' and k:sub(1, 2) == 'C_' and type(v) == 'table' then if WD_NSFLIST then if not WD_NSFLIST[k] then return nil end else setmetatable(v, { __index = nsIndex(k) }) end end
     return v
   end
   if type(k) ~= 'string' then return nil end
   if A[k] then rawset(t, k, A[k]) return A[k] end
-  if k:sub(1, 2) == 'C_' then
+  if WD_lazy and WD_lazy(k) then local v = rawget(t, k) if v ~= nil then return v end end
+  if k:sub(1, 2) == 'C_' and not WD_NSFLIST then
     for full in pairs(A) do
       if full:sub(1, #k + 1) == k .. '.' then local ns = setmetatable({}, { __index = nsIndex(k) }) rawset(t, k, ns) return ns end
     end
   end
 end })
 
+function WD_nsFinalize(NSF)
+  local list = {}
+  for ns in pairs(NSF) do list[ns] = true end
+  for k, v in pairs(_G) do
+    if type(k) == 'string' and k:sub(1, 2) == 'C_' and not list[k] then rawset(_G, k, nil) end
+  end
+  for ns, fns in pairs(NSF) do
+    local t = rawget(_G, ns)
+    if type(t) ~= 'table' then t = {} rawset(_G, ns, t) end
+    for _, k in ipairs(fns) do
+      if rawget(t, k) == nil then
+        local full = ns .. '.' .. k
+        local v = A[full]
+        if v == nil then
+          local r
+          v = function(...) if not r then r = (WD_apistub and WD_apistub(full)) or noop end return r(...) end
+        end
+        rawset(t, k, v)
+      end
+    end
+    if getmetatable(t) then setmetatable(t, nil) end
+  end
+  if not WD_TEXMT and UIParent and UIParent.CreateTexture then WD_TEXMT = getmetatable(UIParent:CreateTexture()) end
+  WD_NSFLIST = list
+end
 local function def(name, f) if rawget(_G, name) == nil then _G[name] = f end end
 local function defNS(ns, name, f) local t = rawget(_G, ns) if not t then t = setmetatable({}, { __index = nsIndex(ns) }) rawset(_G, ns, t) end if rawget(t, name) == nil then rawset(t, name, f) end end
 local function isPlayer(u) return u == 'player' or u == UnitName('player') end
@@ -277,8 +303,6 @@ def('GameTooltip_AddBlankLineToTooltip', function(t) t:AddLine(' ') end)
 def('StaticPopup_Visible', function() return nil end)
 
 for _, n in ipairs({ 'ToggleAllBags', 'ToggleCalendar', 'ToggleCharacter', 'ToggleFriendsFrame', 'ToggleGuildFrame', 'ToggleHelpFrame', 'ToggleSpellBook', 'ToggleTimeManager', 'ToggleCollectionsJournal', 'ToggleEncounterJournal', 'ToggleLFDParentFrame', 'TogglePVPUI', 'ToggleAchievementFrame', 'ToggleWorldMap', 'ToggleGameMenu', 'ToggleQuestLog', 'TogglePlayerSpellsFrame', 'ToggleProfessionsBook', 'OpenAllBags', 'CloseAllBags', 'DressUpItemTransmogInfoList' }) do def(n, noop) end
-defNS('C_EventUtils', 'IsEventValid', function(e) return type(e) == 'string' and WD_isEvent(e) end)
-defNS('C_EventUtils', 'IsCallbackEvent', function() return false end)
 def('issecretvalue', function() return false end)
 def('issecrettable', function() return false end)
 def('canaccesstable', function() return true end)
@@ -313,10 +337,17 @@ for _, M in ipairs({ AnimGroup, Anim }) do
   M.GetObjectType = function(o) return o._otype end
   M.IsObjectType = function(o, t) return t == o._otype or (o._otype ~= 'AnimationGroup' and t == 'Animation') end
 end
-function AnimGroup:CreateAnimation(atype, name)
-  local a = setmetatable({ _otype = atype or 'Animation', _name = name, _group = self, dur = 0, delay = 0, enddelay = 0, order = 1 }, AMT)
+function AnimGroup:CreateAnimation(atype, name, tpl)
+  local spec
+  if tpl ~= nil then
+    local src = WD_animTpl(tostring(tpl), 'anim')
+    if not src then error('CreateAnimation(): Couldn\'t find inherited node "' .. tostring(tpl) .. '"', 0) end
+    spec = load(src)()
+  end
+  local a = setmetatable({ _otype = (atype == nil or atype == 'TextureCoordTranslation') and 'Animation' or atype, _name = name, _group = self, dur = 0, delay = 0, enddelay = 0, order = 1 }, AMT)
   if name then _G[name] = a end
   self._anims[#self._anims + 1] = a
+  if spec and WD_applyAnim then WD_applyAnim(a, spec, nil) end
   return a
 end
 function AnimGroup:GetAnimations() return unpack(self._anims) end
@@ -389,7 +420,16 @@ function Anim:SetFromAlpha(v) self.fromA = v self.toA = self.toA or v end
 function Anim:SetToAlpha(v) self.toA = v self.fromA = self.fromA or 1 end
 function Anim:GetFromAlpha() return self.fromA or 0 end
 function Anim:GetToAlpha() return self.toA or 0 end
-function Anim:SetTarget(t) self._target = t end
+function Anim:SetTarget(t) if t == nil then error('Animation:SetTarget(): Usage: (target)', 0) end self._target = t end
+function Anim:SetParent(g)
+  if g == nil then error('Animation:SetParent(): Cannot set a \'nil\' parent', 0) end
+  local old = self._group
+  if old == g then return end
+  local l = old._anims
+  for i = 1, #l do if l[i] == self then l[i] = l[#l] l[#l] = nil break end end
+  self._group = g
+  g._anims[#g._anims + 1] = self
+end
 function Anim:GetTarget() return targetOf(self) end
 function Anim:SetChildKey(k) self._childKey = k end
 function Anim:SetTargetKey(k) self._childKey = k end
@@ -423,12 +463,19 @@ function Anim:GetRadians() return math.rad(self.deg or 0) end
 function Anim:SetRadians(r) self.deg = math.deg(r or 0) end
 function Anim:GetOrigin() return self.op or 'CENTER', self.ox2 or 0, self.oy2 or 0 end
 function Anim:SetOrigin(p, x, y) self.op, self.ox2, self.oy2 = p, x, y end
-WD_method('CreateAnimationGroup', function(self, name)
+WD_method('CreateAnimationGroup', function(self, name, tpl)
+  local spec
+  if tpl ~= nil then
+    local src = WD_animTpl(tostring(tpl), 'group')
+    if not src then error('CreateAnimationGroup(): Couldn\'t find inherited node "' .. tostring(tpl) .. '"', 0) end
+    spec = load(src)()
+  end
   local g = setmetatable({ _otype = 'AnimationGroup', _name = name, _parent = self, _anims = {} }, AGMT)
   if name then _G[name] = g end
   local list = rawget(self, '__animgroups') or {}
   list[#list + 1] = g
   rawset(self, '__animgroups', list)
+  if spec and WD_applyAnimGroup then WD_applyAnimGroup(g, spec, nil) end
   return g
 end)
 WD_method('GetAnimationGroups', function(self) return unpack(rawget(self, '__animgroups') or {}) end)
@@ -444,7 +491,6 @@ do
   GetCVarDefault = GetCVarDefault or C_CVar.GetCVarDefault
 end
 
-Enum.PlayerSwingType = Enum.PlayerSwingType or { MainHand = 0, OffHand = 1, Ranged = 2 }
 Enum.LuaCurveType = Enum.LuaCurveType or { Linear = 0, Step = 1, Cosine = 2, Cubic = 3 }
 
 local function newCurve(isColor)
@@ -521,17 +567,17 @@ do
   local mm = frame('Minimap', 'Frame', MinimapCluster, nil, false, 140, 140, { 'CENTER', MinimapCluster, 'CENTER', 0, -10 })
   if mm then
     local zoom = 0
-    mm.GetZoom = mm.GetZoom or function() return zoom end
-    mm.SetZoom = mm.SetZoom or function(_, z) zoom = z end
-    mm.GetZoomLevels = mm.GetZoomLevels or function() return 6 end
-    mm.GetPingPosition = mm.GetPingPosition or function() return 0, 0 end
-    mm.PingLocation = mm.PingLocation or function() end
-    mm.SetMaskTexture = mm.SetMaskTexture or function() end
-    mm.SetBlipTexture = mm.SetBlipTexture or function() end
-    mm.SetArchBlobRingScalar = mm.SetArchBlobRingScalar or function() end
-    mm.SetQuestBlobRingScalar = mm.SetQuestBlobRingScalar or function() end
-    mm.SetTaskBlobRingScalar = mm.SetTaskBlobRingScalar or function() end
-    mm.UpdateBlips = mm.UpdateBlips or function() end
+    mm.GetZoom = function() return zoom end
+    mm.SetZoom = function(_, z) zoom = z end
+    mm.GetZoomLevels = function() return 6 end
+    mm.GetPingPosition = function() return 0, 0 end
+    mm.PingLocation = function() end
+    mm.SetMaskTexture = function() end
+    mm.SetBlipTexture = function() end
+    mm.SetArchBlobRingScalar = function() end
+    mm.SetQuestBlobRingScalar = function() end
+    mm.SetTaskBlobRingScalar = function() end
+    mm.UpdateBlips = function() end
     MinimapCluster.Minimap = mm
     MinimapBackdrop = MinimapBackdrop or frame('MinimapBackdrop', 'Frame', mm)
     GameTimeFrame = GameTimeFrame or frame('GameTimeFrame', 'Button', MinimapCluster)
@@ -551,7 +597,8 @@ do
     wm.SetMapID = function(self, id) self.mapID = id end
     wm.GetCanvas = function() return child end
     wm.GetCanvasContainer = function() return sc end
-    wm.AddDataProvider = function(self, p) self.dataProviders[p] = true if p.SetMap then pcall(p.SetMap, p, self) end if p.OnAdded then pcall(p.OnAdded, p, self) end end
+    wm.AddDataProvider = function(self, p) self.dataProviders[p] = true if p.SetMap then pcall(p.SetMap, p, self) end p.owningMap = self if p.OnAdded then pcall(p.OnAdded, p, self) end end
+    wm.OnMapChanged = function(self) for p in pairs(self.dataProviders) do if p.OnMapChanged then pcall(p.OnMapChanged, p) end end end
     wm.RemoveDataProvider = function(self, p) self.dataProviders[p] = nil end
     wm.AddOverlayFrame = function(self, ...) end
     wm.AcquirePin = function(self, tmpl, ...) local p = CreateFrame('Button', nil, child, tmpl) return p end
@@ -571,7 +618,7 @@ do
     local t = frame(n, 'GameTooltip', UIParent, 'GameTooltipTemplate', true)
   end
   local function noop() end
-  for _, n in ipairs({ 'QuestRewardCompleteButton_OnClick', 'QuestInfo_GetRewardButton', 'QuestInfo_Display', 'QuestFrame_OnShow', 'QuestFrameProgressItems_Update', 'SetItemRef', 'ChatEdit_InsertLink', 'ChatEdit_GetActiveWindow', 'ChatFrame_OpenChat', 'GameTooltip_Hide', 'GameTooltip_SetDefaultAnchor', 'GameTooltip_AddQuestRewardsToTooltip', 'RaiseFrameLevel', 'LowerFrameLevel', 'AnimateCalloutA', 'TaxiRequestEarlyLanding', 'GroupLootFrame_SetupItemDisplay', 'GroupLootFrame_OnShow', 'StaticPopup_Show', 'StaticPopup_Hide', 'StaticPopup_Visible', 'ToggleWorldMap', 'ToggleGameMenu', 'ToggleCharacter', 'ToggleFriendsFrame', 'ToggleQuestLog', 'ShowUIPanel', 'HideUIPanel', 'ToggleFrame', 'CloseAllWindows', 'UIParent_ManageFramePositions', 'UpdateUIPanelPositions', 'ContainerFrame_UpdateAll', 'OpenAllBags', 'CloseAllBags', 'ToggleAllBags', 'ToggleBackpack', 'MerchantFrame_Update', 'GossipFrameUpdate', 'QuestLog_Update', 'WorldMapFrame_Update', 'Minimap_OnClick', 'Minimap_ZoomIn', 'Minimap_ZoomOut', 'ChatFrame_AddMessageEventFilter', 'ChatFrame_RemoveMessageEventFilter', 'ChatFrame_OnHyperlinkShow', 'HandleModifiedItemClick', 'DressUpItemLink', 'DressUpLink', 'PlaySoundFile_Old', 'ActionButton_ShowOverlayGlow', 'ActionButton_HideOverlayGlow', 'PaperDollItemSlotButton_Update', 'SetItemButtonTexture', 'SetItemButtonCount', 'SetItemButtonQuality', 'SetItemButtonDesaturated', 'UnitPopup_ShowMenu', 'EasyMenu', 'BNConnected' }) do
+  for _, n in ipairs({ 'QuestRewardCompleteButton_OnClick', 'QuestInfo_GetRewardButton', 'QuestInfo_Display', 'QuestFrame_OnShow', 'QuestFrameProgressItems_Update', 'SetItemRef', 'ChatEdit_InsertLink', 'ChatEdit_GetActiveWindow', 'ChatFrame_OpenChat', 'GameTooltip_Hide', 'GameTooltip_SetDefaultAnchor', 'GameTooltip_AddQuestRewardsToTooltip', 'RaiseFrameLevel', 'LowerFrameLevel', 'TaxiRequestEarlyLanding', 'GroupLootFrame_SetupItemDisplay', 'GroupLootFrame_OnShow', 'StaticPopup_Show', 'StaticPopup_Hide', 'StaticPopup_Visible', 'ToggleWorldMap', 'ToggleGameMenu', 'ToggleCharacter', 'ToggleFriendsFrame', 'ToggleQuestLog', 'ShowUIPanel', 'HideUIPanel', 'ToggleFrame', 'CloseAllWindows', 'UIParent_ManageFramePositions', 'UpdateUIPanelPositions', 'ContainerFrame_UpdateAll', 'OpenAllBags', 'CloseAllBags', 'ToggleAllBags', 'ToggleBackpack', 'MerchantFrame_Update', 'GossipFrameUpdate', 'QuestLog_Update', 'WorldMapFrame_Update', 'Minimap_OnClick', 'Minimap_ZoomIn', 'Minimap_ZoomOut', 'ChatFrame_AddMessageEventFilter', 'ChatFrame_RemoveMessageEventFilter', 'ChatFrame_OnHyperlinkShow', 'HandleModifiedItemClick', 'DressUpItemLink', 'DressUpLink', 'PlaySoundFile_Old', 'ActionButton_ShowOverlayGlow', 'ActionButton_HideOverlayGlow', 'PaperDollItemSlotButton_Update', 'SetItemButtonTexture', 'SetItemButtonCount', 'SetItemButtonQuality', 'SetItemButtonDesaturated', 'UnitPopup_ShowMenu', 'EasyMenu', 'BNConnected' }) do
     if rawget(_G, n) == nil then _G[n] = (n == 'BNConnected' or n == 'StaticPopup_Visible') and function() return false end or noop end
   end
   ChatFrameUtil = ChatFrameUtil or setmetatable({ GetActiveWindow = function() return nil end, InsertLink = function() return false end, OpenChat = noop, AddMessageEventFilter = noop, RemoveMessageEventFilter = noop }, { __index = function() return noop end })
@@ -604,12 +651,22 @@ do
   defNS('C_GamePad', 'GetActiveDeviceID', function() return nil end)
   def('IsGamepadUIEnabled', function() return false end)
   def('CanAutoSetGamePadCursorControl', function() return false end)
-  Enum.SettingType = Enum.SettingType or { Boolean = 0, Numeric = 1, String = 2 }
-  Enum.ItemEnchantType = Enum.ItemEnchantType or { Permanent = 0, Temporary = 1 }
   Enum.GameRule = Enum.GameRule or setmetatable({}, { __index = function(t, k) return 0 end })
   do
     local gsub = string.gsub
-    local function fix(r) return (gsub(r, '%%([^%d%%])', '%1')) end
+    local function fix(r)
+      local out, i, n = {}, 1, #r
+      while i <= n do
+        local c = r:sub(i, i)
+        if c == '%' then
+          local d = r:sub(i + 1, i + 1)
+          if d == '' then out[#out + 1] = '%%' i = i + 1
+          elseif d == '%' or d:match('%d') then out[#out + 1] = c .. d i = i + 2
+          else out[#out + 1] = d i = i + 2 end
+        else out[#out + 1] = c i = i + 1 end
+      end
+      return table.concat(out)
+    end
     string.gsub = function(s, p, r, n)
       local ok, a, b = pcall(gsub, s, p, r, n)
       if ok then return a, b end
@@ -617,4 +674,256 @@ do
       error(a, 2)
     end
   end
+end
+
+do
+  local function nm(self, n)
+    if not n then return nil end
+    if n:find('$parent', 1, true) then
+      local p = self
+      local pn = p and p.GetName and p:GetName() or ''
+      n = n:gsub('%$parent', pn or '')
+    end
+    return n
+  end
+  local function num(v) return tonumber(v) end
+  local function bindScripts(obj, list, owner)
+    for _, s in ipairs(list or {}) do
+      local f
+      if s.code then
+        local chunk = load(s.code, '@' .. (s.file or 'xml'))
+        if chunk then local ok, r = pcall(chunk) if ok then f = r end end
+      elseif s.func then f = _G[s.func]
+      elseif s.meth then local m = s.meth f = function(self, ...) local fn = self[m] if fn then return fn(self, ...) end end end
+      if f and obj.SetScript then obj:SetScript(s.h, f) end
+    end
+  end
+  local function applyAnim(an, as, self)
+    local t = as.attrs
+    if t.inherits then for tn in t.inherits:gmatch('[^,%s]+') do local src = WD_animTpl(tn, 'anim') if src then local ok, sp = pcall(load(src)) if ok and sp then applyAnim(an, sp, self) end end end end
+    if t.parentKey and an._group then an._group[t.parentKey] = an end
+    if t.duration then an:SetDuration(num(t.duration)) end
+    if t.order then an:SetOrder(num(t.order)) end
+    if t.startDelay then an:SetStartDelay(num(t.startDelay)) end
+    if t.endDelay then an:SetEndDelay(num(t.endDelay)) end
+    if t.smoothing then an:SetSmoothing(t.smoothing) end
+    if t.fromAlpha then an:SetFromAlpha(num(t.fromAlpha)) end
+    if t.toAlpha then an:SetToAlpha(num(t.toAlpha)) end
+    if t.change and as.tag == 'Alpha' then an:SetFromAlpha(1) an:SetToAlpha(1 + num(t.change)) end
+    if t.degrees then an:SetDegrees(num(t.degrees)) end
+    if t.radians then an:SetRadians(num(t.radians)) end
+    if t.offsetX or t.offsetY then an:SetOffset(num(t.offsetX) or 0, num(t.offsetY) or 0) end
+    if t.scaleX or t.scaleY then an:SetScale(num(t.scaleX) or 1, num(t.scaleY) or 1) end
+    if t.fromScaleX or t.fromScaleY then an:SetScaleFrom(num(t.fromScaleX) or 1, num(t.fromScaleY) or 1) end
+    if t.toScaleX or t.toScaleY then an:SetScaleTo(num(t.toScaleX) or 1, num(t.toScaleY) or 1) end
+    if t.childKey then an:SetChildKey(t.childKey) end
+    if t.targetKey then an:SetTargetKey(t.targetKey) end
+    if t.target and self then an:SetTargetName(nm(self, t.target)) end
+    for _, sub in ipairs(as.sub or {}) do
+      if sub.tag == 'Origin' then an:SetOrigin(sub.attrs.point or 'CENTER', sub.x or 0, sub.y or 0) end
+    end
+    bindScripts(an, as.scripts, self)
+  end
+  local function applyGroup(g, gs, self)
+    local a = gs.attrs
+    if a.inherits then for tn in a.inherits:gmatch('[^,%s]+') do local src = WD_animTpl(tn, 'group') if src then local ok, sp = pcall(load(src)) if ok and sp then applyGroup(g, sp, self) end end end end
+    if a.looping and g.SetLooping then g:SetLooping(a.looping) end
+    if a.setToFinalAlpha and g.SetToFinalAlpha then g:SetToFinalAlpha(a.setToFinalAlpha == 'true') end
+    for _, as in ipairs(gs.anims or {}) do
+      local an = g:CreateAnimation(as.tag, self and nm(self, as.attrs.name) or as.attrs.name)
+      if an then applyAnim(an, as, self) end
+    end
+    bindScripts(g, gs.scripts, self)
+  end
+  WD_applyAnimGroup, WD_applyAnim = applyGroup, applyAnim
+  QuestUtil = QuestUtil or {}
+  function WD_xmlanims(id, src)
+    local self = WD_objget(id)
+    if not self then return end
+    local chunk, err = load(src, '=xmlanims')
+    if not chunk then error(err) end
+    local spec = chunk()
+    for _, gs in ipairs(spec) do
+      local a = gs.attrs
+      local g = self:CreateAnimationGroup(nm(self, a.name))
+      if a.parentKey then self[a.parentKey] = g end
+      applyGroup(g, gs, self)
+    end
+  end
+end
+
+do
+  local mt = getmetatable(_G)
+  local prev = mt and mt.__index
+  local okType = { Frame = 1, Button = 1, CheckButton = 1, EditBox = 1, ScrollFrame = 1, Slider = 1, StatusBar = 1, GameTooltip = 1, Model = 1, PlayerModel = 1, DressUpModel = 1, CinematicModel = 1, ModelScene = 1, MessageFrame = 1, ScrollingMessageFrame = 1, SimpleHTML = 1, Cooldown = 1, ColorSelect = 1, MovieFrame = 1, DropdownButton = 1, EventFrame = 1, EventButton = 1, ItemButton = 1 }
+  local function make(ty, name, parent)
+    if name and parent and parent.GetName then local pn = parent:GetName() or '' name = name:gsub('%$[Pp]arent', pn) end
+    if name and name:find('%$') then name = nil end
+    if name then WD_BLIZZFRAMES[name] = nil local e = rawget(_G, name) if e then return e end end
+    local ok, f
+    if ty == 'FontString' then ok, f = pcall(parent.CreateFontString, parent, name)
+    elseif ty == 'Texture' or ty == 'MaskTexture' then ok, f = pcall(ty == 'MaskTexture' and parent.CreateMaskTexture or parent.CreateTexture, parent, name)
+    elseif ty == 'Line' then ok, f = pcall(parent.CreateLine, parent, name)
+    elseif ty == 'AnimationGroup' then ok, f = pcall(parent.CreateAnimationGroup, parent, name)
+    else
+      local bt = (WD_INTRINSIC and WD_INTRINSIC[ty] and WD_INTRINSIC[ty][1]) or (okType[ty] and ty) or 'Frame'
+      if WD_INTRINSIC and WD_INTRINSIC[ty] then ok, f = pcall(CreateFrame, ty, name, parent) else ok, f = pcall(CreateFrame, bt, name, parent) end
+      if not ok then ok, f = pcall(CreateFrame, 'Frame', name, parent) end
+    end
+    return ok and f or nil
+  end
+  local function runOL(f, ol)
+    if type(ol) ~= 'string' then return end
+    if ol:find('\1', 1, true) then for one in string.gmatch(ol, '[^\1]+') do runOL(f, one) end return end
+    local kind, body = ol:sub(1, 1), ol:sub(3)
+    local fn
+    if kind == 'f' then fn = rawget(_G, body) or _G[body]
+    elseif kind == 'm' then fn = f[body]
+    elseif kind == 'c' then local ok, chunk = pcall(loadstring or load, 'local self = ...; ' .. body) if ok then fn = chunk end end
+    if type(fn) == 'function' then pcall(fn, f) end
+  end
+  local function mixall(f, list)
+    local merged, any = {}, false
+    for z in string.gmatch(list, '[^,%s]+') do local t = rawget(_G, z) if t == nil and WD_lazy and WD_lazy(z) then t = rawget(_G, z) end if type(t) == 'table' then for k, v in pairs(t) do merged[k] = v end any = true end end
+    for k, v in pairs(merged) do if rawget(f, k) == nil then f[k] = v end end
+    return any
+  end
+  local SPECIALTEX = { NormalTexture = 'SetNormalTexture', PushedTexture = 'SetPushedTexture', DisabledTexture = 'SetDisabledTexture', HighlightTexture = 'SetHighlightTexture', CheckedTexture = 'SetCheckedTexture', DisabledCheckedTexture = 'SetDisabledCheckedTexture', ThumbTexture = 'SetThumbTexture', BarTexture = 'SetStatusBarTexture' }
+  local function build(f, kids)
+    for _, c in ipairs(kids or {}) do
+      if c[3] == 'KV' then if c[1] and rawget(f, c[1]) == nil then local v = c[5] if type(v) == 'table' and v.__g then local ok, r = pcall(loadstring or load, 'return ' .. v.__g) v = ok and r and select(2, pcall(r)) or nil end f[c[1]] = v end else
+      local child = (c[1] and rawget(f, c[1])) or make(c[3], c[2], f)
+      if child then
+        if c[1] then f[c[1]] = child end
+        local sp = c[1] and SPECIALTEX[c[1]] if sp and type(f[sp]) == 'function' then pcall(f[sp], f, child) end
+        if c[5] then local a = rawget(f, c[5]) if type(a) ~= 'table' then a = {} f[c[5]] = a end a[#a + 1] = child end
+        if c[6] then mixall(child, c[6]) end
+        build(child, c[4])
+        if c[7] then runOL(child, c[7]) elseif c[6] and type(child.OnLoad) == 'function' then pcall(child.OnLoad, child) end
+      end
+      end
+    end
+  end
+  local function geo(f, g)
+    if type(g) ~= 'table' then return end
+    if g[1] and f.SetSize then pcall(f.SetSize, f, g[1][1], g[1][2]) end
+    if f.GetNumPoints and f:GetNumPoints() == 0 and f.SetPoint then
+      local par = f.GetParent and f:GetParent() or UIParent
+      for _, a in ipairs(g[2] or {}) do
+        local rel = a[2]
+        if rel == '' then rel = par
+        elseif rel:find('%$[Pp]arent') then local pn = par and par.GetName and par:GetName() or '' rel = _G[(rel:gsub('%$[Pp]arent', pn))] or par
+        else rel = rawget(_G, rel) or _G[rel] or rawget(par or {}, rel) or par end
+        pcall(f.SetPoint, f, a[1], rel, a[3], a[4], a[5])
+      end
+    end
+  end
+  local function mixin(f, name, ol, mx)
+    local m = mx or (WD_BLIZZMIXIN and WD_BLIZZMIXIN[name])
+    if not m then if ol then runOL(f, ol) end return end
+    local any = mixall(f, m)
+    if ol then runOL(f, ol) elseif any and type(f.OnLoad) == 'function' then pcall(f.OnLoad, f) end
+  end
+  local lazyBusy, lazyMake = {}
+  mt.__index = function(t, k)
+    local v = prev and prev(t, k)
+    if v ~= nil then return v end
+    local bf = rawget(_G, 'WD_BLIZZFRAMES')
+    local spec = bf and type(k) == 'string' and bf[k]
+    local lodT = rawget(_G, 'WD_LOD_LOADED')
+    if spec and spec[7] and not (lodT and lodT[spec[7]:lower()]) then spec = nil end
+    if spec and not lazyBusy[k] then
+      lazyBusy[k] = true
+      local ok, r = pcall(lazyMake, t, k, spec)
+      lazyBusy[k] = nil
+      if ok then return r end
+    end
+  end
+  function lazyMake(t, k, spec)
+    do
+      local par = spec[3] and spec[3] ~= k and _G[spec[3]] or UIParent
+      local f = make(spec[1], k, par)
+      if f then
+        rawset(t, k, f)
+        if spec[4] and rawget(par, spec[4]) == nil then par[spec[4]] = f end
+        if spec[5] then par[spec[5]] = rawget(par, spec[5]) or {} table.insert(par[spec[5]], f) end
+        build(f, spec[2]) geo(f, spec[9]) if spec[10] then f:Hide() end mixin(f, k, spec[6], spec[8]) return f
+      end
+    end
+  end
+  local nativeT = { ScrollingMessageFrame = 1, AuraContainer = 1, Minimap = 1 }
+  local rawCF = CreateFrame
+  CreateFrame = function(ftype, name, parent, template, id)
+    local spec = type(ftype) == 'string' and not nativeT[ftype] and WD_INTRINSIC and WD_INTRINSIC[ftype]
+    if not spec then return rawCF(ftype, name, parent, template, id) end
+    local f = rawCF(spec[1], name, parent, template, id)
+    build(f, spec[2])
+    if spec[3] then mixall(f, spec[3]) end
+    if type(f.OnLoad) == 'function' then pcall(f.OnLoad, f) end
+    return f
+  end
+  for name, spec in pairs(WD_BLIZZFRAMES or {}) do
+    local e = rawget(_G, name)
+    if type(e) == 'table' and e.GetObjectType then WD_BLIZZFRAMES[name] = nil if spec[3] and spec[3] ~= name and e.GetParent and e:GetParent() == nil then local p = _G[spec[3]] if p then pcall(e.SetParent, e, p) end end build(e, spec[2]) geo(e, spec[9]) mixin(e, name, spec[6], spec[8]) end
+  end
+  local att = {}
+  for name, spec in pairs(WD_BLIZZFRAMES or {}) do if not spec[7] and spec[3] and (spec[4] or spec[5]) then att[#att + 1] = name end end
+  table.sort(att, function(a, b)
+    local pa, na = a:match('^(.-)(%d*)$') local pb, nb = b:match('^(.-)(%d*)$')
+    if pa ~= pb then return a < b end
+    return (tonumber(na) or 0) < (tonumber(nb) or 0)
+  end)
+  for _, name in ipairs(att) do pcall(function() return _G[name] end) end
+end
+
+if type(C_UIFileAsset) ~= 'table' then C_UIFileAsset = {} end
+C_UIFileAsset.IsKnownFile = function(p) return (type(p) == 'string' and p ~= '') or (type(p) == 'number' and p > 0) end
+
+if rawget(_G, 'LibStub') == nil then
+  local LS = { libs = {}, minors = {}, minor = 2 }
+  function LS:NewLibrary(major, minor)
+    assert(type(major) == 'string', 'Bad argument #2 to `NewLibrary\' (string expected)')
+    minor = assert(tonumber(string.match(minor, '%d+')), 'Minor version must either be a number or contain a number.')
+    local old = self.minors[major]
+    if old and old >= minor then return nil end
+    self.minors[major], self.libs[major] = minor, self.libs[major] or {}
+    return self.libs[major], old
+  end
+  function LS:GetLibrary(major, silent)
+    if not self.libs[major] and not silent then error(('Cannot find a library instance of %q.'):format(tostring(major)), 2) end
+    return self.libs[major], self.minors[major]
+  end
+  function LS:IterateLibraries() return pairs(self.libs) end
+  setmetatable(LS, { __call = LS.GetLibrary })
+  LibStub = LS
+  _G.LIBSTUB_MAJOR = nil
+end
+
+do
+  local ex = {'CLASSIC','BURNING_CRUSADE','WRATH_OF_THE_LICH_KING','CATACLYSM','MISTS_OF_PANDARIA','WARLORDS_OF_DRAENOR','LEGION','BATTLE_FOR_AZEROTH','SHADOWLANDS','DRAGONFLIGHT','WAR_WITHIN','MIDNIGHT'}
+  for i, n in ipairs(ex) do if _G['LE_EXPANSION_' .. n] == nil then _G['LE_EXPANSION_' .. n] = i - 1 end end
+  if LE_EXPANSION_LEVEL_CURRENT == nil then
+    local ok, v = pcall(GetExpansionLevel)
+    LE_EXPANSION_LEVEL_CURRENT = (ok and type(v) == 'number') and v or #ex - 1
+  end
+  if GetAutoCompleteRealms == nil then function GetAutoCompleteRealms() return {} end end
+  if issecretvalue == nil then function issecretvalue() return false end end
+  if issecrettable == nil then function issecrettable() return false end end
+  if canaccessvalue == nil then function canaccessvalue() return true end end
+  if canaccesstable == nil then function canaccesstable() return true end end
+  if canaccesssecrets == nil then function canaccesssecrets() return true end end
+end
+do
+  local lower, type = string.lower, type
+  local function wrapUnit(fn)
+    return function(u, ...)
+      if type(u) == 'string' then u = lower(u) end
+      return fn(u, ...)
+    end
+  end
+  local names = {}
+  for k, v in pairs(_G) do
+    if type(k) == 'string' and type(v) == 'function' and (k:find('^Unit') or k == 'GetUnitName' or k == 'CheckInteractDistance' or k == 'GetUnitSpeed') then names[#names + 1] = k end
+  end
+  for _, k in ipairs(names) do rawset(_G, k, wrapUnit(rawget(_G, k))) end
 end

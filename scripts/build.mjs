@@ -1,6 +1,8 @@
 import { build } from 'esbuild';
 import fs from 'fs';
 const prod = process.argv.includes('--prod');
+import { execFileSync } from 'child_process';
+execFileSync(process.execPath, ['scripts/patch-fengari.cjs'], { stdio: 'inherit' });
 fs.rmSync('dist', { recursive: true, force: true });
 fs.mkdirSync('dist', { recursive: true });
 const nodeStub = { name: 'node-stub', setup(b) { b.onResolve({ filter: /^(fs|path|crypto|os|tmp|child_process|readline)$/ }, a => ({ path: a.path, namespace: 'nstub' })); b.onLoad({ filter: /.*/, namespace: 'nstub' }, () => ({ contents: 'module.exports = {};', loader: 'js' })); } };

@@ -1,3 +1,4 @@
+const REC_FIELDS = new Set(['id', 'el', 'srcs', 'parent', 'children', 'regions', 'kind', 'owned', 'order', 'attrs', 'size', 'anchors', 'name', 'parentKey', 'hidden', 'type', 'layer', 'subLevel', 'text', 'keyValues', 'scripts', 'value', 'minmax', 'attr', '_ref']);
 export const STRATA = ['WORLD', 'BACKGROUND', 'LOW', 'MEDIUM', 'HIGH', 'DIALOG', 'FULLSCREEN', 'FULLSCREEN_DIALOG', 'TOOLTIP'];
 export const LAYERS = ['BACKGROUND', 'BORDER', 'ARTWORK', 'OVERLAY', 'HIGHLIGHT'];
 export const FRAME_TYPES = new Set(['frame', 'button', 'checkbutton', 'editbox', 'slider', 'statusbar', 'scrollframe', 'cooldown', 'modelscene', 'playermodel', 'model', 'dressupmodel', 'messageframe', 'scrollingmessageframe', 'simplehtml', 'gametooltip', 'colorselect', 'eventframe', 'eventbutton', 'dropdownbutton', 'itembutton', 'unitbutton', 'minimap', 'movieframe', 'browser', 'checkout', 'offscreenframe', 'containedalertframe', 'tabardmodel', 'cinematicmodel', 'archaeologydigsitepanel', 'questpoiframe', 'scenariopoiframe', 'unitpositionframe', 'blob', 'fogofwarframe', 'maskframe', 'modelffx', 'auracontainer']);
@@ -37,6 +38,7 @@ export class GameData {
           continue;
         }
         if (t === 'include' || t === 'script') continue;
+        if (t === 'scopedmodifier') { visit(c); continue; }
         if (name && (c.getAttribute('virtual') === 'true' || c.getAttribute('intrinsic') === 'true')) {
           const cur = this.templates.get(lc(name));
           if (!cur || cur.priority <= priority) this.templates.set(lc(name), { el: c, priority, source, intrinsic: c.getAttribute('intrinsic') === 'true' });
@@ -161,7 +163,7 @@ function chain(el, data, seen = new Set()) {
     for (const n of inh.split(',').map(s => s.trim()).filter(Boolean)) {
       if (seen.has(lc(n))) continue;
       const t = data.template(n);
-      if (t) { seen.add(lc(n)); out.push(...chain(t, data, seen)); }
+      if (t) { seen.add(lc(n)); out.push(...chain(t, data, seen)); seen.delete(lc(n)); }
     }
   }
   const tag = el.tagName;
@@ -210,7 +212,7 @@ export function buildRegion(el, parent, data, opts = {}) {
   }
   if (srcs.some(x => x !== el && x.getAttribute('name') === 'UIPanelCloseButtonDefaultAnchors') && !readAnchors(el)) { r.size = { w: 24, h: 24 }; r.anchors = [{ point: 'TOPRIGHT', relativePoint: 'TOPRIGHT', x: 1, y: 0 }]; }
   if (bool(r.attrs.setAllPoints) && !r.anchors) r.anchors = [{ point: 'TOPLEFT', relativePoint: 'TOPLEFT', x: 0, y: 0 }, { point: 'BOTTOMRIGHT', relativePoint: 'BOTTOMRIGHT', x: 0, y: 0 }];
-  r.name = r.attrs.name ? r.attrs.name.replace(/\$parent/gi, parentName(parent)) : null;
+  r.name = r.attrs.name ? r.attrs.name.replace(/^\$parent/i, parentName(parent) || 'Top') : null;
   r.parentKey = r.attrs.parentKey || null;
   r.hidden = bool(r.attrs.hidden);
   r.alpha = r.attrs.alpha != null ? num(r.attrs.alpha, 1) : 1;
@@ -219,13 +221,21 @@ export function buildRegion(el, parent, data, opts = {}) {
     const kv = kid(s, 'KeyValues');
     if (kv) for (const k of kids(kv, 'KeyValue')) r.keyValues[k.getAttribute('key')] = k.getAttribute('value');
   }
-  if (parent && r.parentKey) parent[r.parentKey] = r;
+  if (parent && r.parentKey && !REC_FIELDS.has(r.parentKey) && (!(r.parentKey in parent) || parent[r.parentKey] == null || (typeof parent[r.parentKey] === 'object' && parent[r.parentKey].kind))) parent[r.parentKey] = r;
   if (!isFrame) { readVisual(r, srcs, data); return r; }
 
-  r.frameLevel = r.attrs.frameLevel != null ? num(r.attrs.frameLevel) : (parent ? parent.frameLevel + 1 : 1);
+  r.frameLevel = r.attrs.frameLevel != null ? num(r.attrs.frameLevel) : (parent ? parent.frameLevel + 1 : 0);
   r.strata = (r.attrs.frameStrata || (parent ? parent.strata : 'MEDIUM')).toUpperCase();
   r.clip = bool(r.attrs.clipChildren) || r.type === 'scrollframe';
   r.text = r.attrs.text || null;
+  for (const s of srcs) {
+    const hr = kids(s, 'HitRectInsets').pop();
+    if (!hr) continue;
+    const ins = kids(hr).pop();
+    const g = k => (hr.hasAttribute(k) ? num(hr.getAttribute(k)) : ins && ins.hasAttribute(k) ? num(ins.getAttribute(k)) : 0);
+    r.hitInsets = [g('left'), g('right'), g('top'), g('bottom')];
+    [r.hitLeft, r.hitRight, r.hitTop, r.hitBottom] = r.hitInsets;
+  }
 
   for (const s of srcs) {
     const owned = opts.owned && s === el;
@@ -238,6 +248,8 @@ export function buildRegion(el, parent, data, opts = {}) {
         if (t !== 'texture' && t !== 'fontstring' && t !== 'line') continue;
         const reg = buildRegion(c, r, data, { owned });
         reg.layer = level; reg.subLevel = reg.attrs.textureSubLevel != null ? num(reg.attrs.textureSubLevel) : sub;
+        if (!reg.anchors && reg.kind === 'texture') reg.anchors = [{ point: 'TOPLEFT', relativePoint: 'TOPLEFT', x: 0, y: 0 }, { point: 'BOTTOMRIGHT', relativePoint: 'BOTTOMRIGHT', x: 0, y: 0 }];
+        else if (!reg.anchors && reg.kind === 'fontstring') { const j = reg.justifyH || 'CENTER'; reg.anchors = [{ point: j, relativePoint: j, x: 0, y: 0 }]; }
         r.regions.push(reg);
       }
     }
@@ -305,7 +317,7 @@ function readVisual(r, srcs, data) {
     if (s.getAttribute('atlas')) { r.atlas = s.getAttribute('atlas'); r.file = null; }
     const c = kid(s, 'Color');
     if (c) r.color = readColor(c);
-    const tc = kid(s, 'TexCoords');
+    const tc = kids(s, 'TexCoords').pop();
     if (tc) {
       const rect = kid(tc, 'Rect');
       if (rect) r.texCoords = [num(rect.getAttribute('ULx')), num(rect.getAttribute('LRx'), 1), num(rect.getAttribute('ULy')), num(rect.getAttribute('LRy'), 1)];
@@ -420,12 +432,12 @@ export class Layout {
     if (a.relTo) return a.relTo;
     if (a.relativeKey) {
       let cur = r;
-      for (const part of a.relativeKey.split('.')) {
-        if (!cur) break;
-        if (/^\$parent$/i.test(part)) cur = cur.parent;
-        else cur = cur[part];
+      for (const part of a.relativeKey.split('.').filter(Boolean)) {
+        if (/^\$parent/i.test(part)) cur = cur.parent;
+        else { const v = cur[part]; cur = v && typeof v === 'object' && v.kind ? v : null; }
+        if (!cur || cur === r) return r.parent || 'SCREEN';
       }
-      return cur || r.parent;
+      return cur || r.parent || 'SCREEN';
     }
     if (a.relativeTo) {
       const n = a.relativeTo.replace(/\$parent/gi, parentName(r.parent));
@@ -475,11 +487,15 @@ export class Layout {
     const ww = w || 0, hh = h || 0;
     let l, rr, t, b;
     if (L != null && R != null) { l = L; rr = R; }
+    else if (L != null && CX != null) { l = L; rr = 2 * CX - L; }
+    else if (R != null && CX != null) { rr = R; l = 2 * CX - R; }
     else if (L != null) { l = L; rr = L + ww; }
     else if (R != null) { rr = R; l = R - ww; }
     else if (CX != null) { l = CX - ww / 2; rr = CX + ww / 2; }
     else { l = 0; rr = ww; }
     if (T != null && B != null) { t = T; b = B; }
+    else if (T != null && CY != null) { t = T; b = 2 * CY - T; }
+    else if (B != null && CY != null) { b = B; t = 2 * CY - B; }
     else if (T != null) { t = T; b = T + hh; }
     else if (B != null) { b = B; t = B - hh; }
     else if (CY != null) { t = CY - hh / 2; b = CY + hh / 2; }

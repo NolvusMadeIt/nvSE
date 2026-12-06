@@ -1,6 +1,7 @@
 import { RunView } from './runview.js';
 import { runProblem, clearRunProblems, runLog } from '../vscode.js';
 import { RESOLUTIONS } from '../designer.js';
+import { GAMES, tocTargets, pickGame, gameOfProduct } from './flavor.js';
 
 let uiFilesCache = null;
 
@@ -32,6 +33,22 @@ export async function runAddon(X) {
     }
     return null;
   };
+  const tocFiles = (S.tree ? S.tree.children : []).filter(n => !n.dir && /\.toc$/i.test(n.name));
+  const tocs = [];
+  for (const n of tocFiles) { const t = await read(n.name).catch(() => null); if (t != null) tocs.push({ name: n.name, text: t }); }
+  const targets = tocTargets(tocs);
+  const installed = S.settings.wowRoot ? (await wd.wow.flavors(S.settings.wowRoot).catch(() => []) || []) : [];
+  const instGames = installed.map(x => gameOfProduct(x.product));
+  const curGame = gameOfProduct(S.settings.product);
+  const game = pickGame(targets, curGame, instGames);
+  if (game !== curGame) {
+    const prod = installed.find(x => gameOfProduct(x.product) === game);
+    if (prod) {
+      runLog('This addon is made for ' + GAMES[game].label + ', so Run mode is switching to that game version.');
+      await X.switchFlavor(prod.product);
+      uiFilesCache = null; RunView.lazyCache = null;
+    }
+  }
   if (!uiFilesCache) uiFilesCache = await wd.wow.uiFiles(['.lua']).catch(() => []);
   const svKey = 'wd.run.sv.' + root.toLowerCase();
   let f = S.files.get(key);
@@ -43,8 +60,7 @@ export async function runAddon(X) {
   if (f.view) f.view.dispose();
   f.host.innerHTML = '';
   clearRunProblems();
-  const game = ({ wow: 'Standard', wowf: 'Camelot', wowt: 'Standard', wow_beta: 'Standard', wow_classic: 'Mists', wow_classic_ptr: 'Mists', wow_classic_era: 'Vanilla', wow_anniversary: 'TBC' })[S.settings.product] || 'Standard';
-  const sufs = ({ Camelot: ['_Camelot', '_Forever', '_Mainline'], Standard: ['_Standard', '_Mainline'], Mists: ['_Mists', '_Classic'], Vanilla: ['_Vanilla', '_Classic'], TBC: ['_TBC', '_BCC', '_Classic'] })[game] || [];
+  const sufs = GAMES[game].sufs;
   let tocText = null;
   for (const suf of [...sufs, '']) { try { tocText = await read(name + suf + '.toc'); } catch { tocText = null; } if (tocText != null) break; }
   if (tocText == null) tocText = await read(base(tocPath));

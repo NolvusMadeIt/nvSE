@@ -1,6 +1,6 @@
 {
   "name": "nvse",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Nolvus Visual Studio Editor",
   "main": "dist/main/main.js",
   "scripts": {
@@ -21,7 +21,8 @@
     "fengari": "^0.1.4",
     "isomorphic-git": "^1.45.1",
     "luaparse": "^0.3.1",
-    "monaco-editor": "^0.52.2"
+    "monaco-editor": "^0.52.2",
+    "pako": "^2.2.0"
   },
   "productName": "nvSE",
   "build": {

@@ -17,7 +17,9 @@ export function toJS(n) {
     case 'BinaryExpression': {
       const a = toJS(n.left), b = toJS(n.right);
       if (typeof a === 'number' && typeof b === 'number') return { '+': a + b, '-': a - b, '*': a * b, '/': a / b }[n.operator] ?? null;
-      if (n.operator === '..') return String(a) + String(b);
+      if (n.operator === '..' && a != null && b != null && typeof a !== 'object' && typeof b !== 'object') return String(a) + String(b);
+      const src = x => typeof x === 'number' ? String(x) : x && x.ref ? x.ref : x && x.expr ? '(' + x.expr + ')' : null;
+      if (/^[-+*\/%^]$/.test(n.operator) && src(a) && src(b)) return { expr: src(a) + ' ' + n.operator + ' ' + src(b) };
       return null;
     }
     case 'Identifier': return { ref: n.name };

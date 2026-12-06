@@ -1,6 +1,6 @@
 import { Designer } from '../designer.js';
 import { render, hitTest } from '../ui/draw.js';
-import { Runtime, blizzPicks } from './boot.js';
+import { Runtime, blizzPicks, blizzLazyPaths } from './boot.js';
 
 const KEYMAP = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'ENTER', Escape: 'ESCAPE', Tab: 'TAB', Backspace: 'BACKSPACE', Delete: 'DELETE', ' ': 'SPACE', Home: 'HOME', End: 'END', PageUp: 'PAGEUP', PageDown: 'PAGEDOWN' };
 const keyName = e => KEYMAP[e.key] || (/^F\d+$/.test(e.key) ? e.key : (e.key.length === 1 ? e.key.toUpperCase() : e.key.toUpperCase()));
@@ -75,8 +75,9 @@ export class RunView {
     this.status('Loading…');
     try {
       const blizz = [];
-      for (const p of blizzPicks(o.uiFiles || [])) { const t = await o.readGame(p).catch(() => null); blizz.push({ name: p.split('/').pop(), text: t }); }
-      await rt.start({ tocText: o.tocText, read: o.read, readDep: o.readDep, blizz, saved: o.loadSaved() });
+      for (const p of blizzPicks(o.uiFiles || [])) { const t = await o.readGame(p).catch(() => null); blizz.push({ name: p.split('/').pop(), path: p, text: t }); }
+      if (!RunView.lazyCache) { const lz = []; for (const p of blizzLazyPaths(o.uiFiles || [])) { const t = await o.readGame(p).catch(() => null); if (t) lz.push({ path: p, text: t }); } RunView.lazyCache = lz; }
+      await rt.start({ tocText: o.tocText, read: o.read, readDep: o.readDep, blizz, blizzLazy: RunView.lazyCache, saved: o.loadSaved() });
       this.status('Running ' + o.name);
     } catch (e) { console.error(e); o.onError({ file: null, line: 0, msg: 'Run mode could not start: ' + e.message, tb: '' }); this.status('Stopped'); return; }
     for (const r of rt.regs.values()) if (r.autoFocus && r.type === 'editbox' && rt.visible(r)) { rt.setFocus(r); break; }

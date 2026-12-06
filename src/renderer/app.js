@@ -2,6 +2,7 @@ import './styles.css';
 import { monaco, ctx as mctx, lint } from './monaco.js';
 import { loadGame } from './gameload.js';
 import { runAddon as runAddonTab } from './run/runtab.js';
+import { GAMES, gameOfProduct } from './run/flavor.js';
 import { Designer, renderThumb, RESOLUTIONS, SCRIPT_HANDLERS, POINTS, STRATA, LAYERS, kid, kids } from './designer.js';
 import { describe } from './apidocs.js';
 import { UI_HEADER } from './xmlfmt.js';
@@ -1338,8 +1339,12 @@ async function newAddon() {
   const whereLbl = h('span', { class: 'note', style: 'flex:1;overflow:hidden;text-overflow:ellipsis' }, where || 'Choose a folder');
   const pick = h('button', { onclick: async () => { const p = await safe(() => wd.project.pickParent()); if (p) { where = p; whereLbl.textContent = p; } } }, 'Browse…');
   const kind = h('select', {}, h('option', { value: 'window' }, 'Window (movable frame with a title and close button)'), h('option', { value: 'blank' }, 'Blank layout'), h('option', { value: 'code' }, 'Code only (no XML)'));
+  const installedFl = S.settings.wowRoot ? (await safe(() => wd.wow.flavors(S.settings.wowRoot)) || []) : [];
+  const curGame = gameOfProduct(S.settings.product);
+  const gameSel = h('select', {}, Object.entries(GAMES).map(([g, v]) => h('option', { value: g, selected: g === curGame }, v.label)));
   name.oninput = () => { title.value = name.value.replace(/([a-z])([A-Z])/g, '$1 $2'); };
   const r = await modal('New Addon', [
+    fld('Game version', gameSel),
     fld('Folder name', name), fld('Title', title), fld('Author', author), fld('Notes', notes), fld('Start with', kind),
     fld('Create in', h('div', { class: 'row' }, whereLbl, pick)),
     addonsDir && where === addonsDir ? h('div', { class: 'note' }, 'This is your game\'s AddOns folder, so a /reload in game picks up your changes right away.') : null],
@@ -1347,7 +1352,8 @@ async function newAddon() {
   if (!r) return;
   const N = luaName(name.value.trim());
   const files = {};
-  const toc = ['## Interface: ' + (S.iface || '120000'), '## Title: ' + title.value, notes.value ? '## Notes: ' + notes.value : null, author.value ? '## Author: ' + author.value : null, '## Version: 1.0.0', '## SavedVariables: ' + N + 'DB', '', 'Core.lua'];
+  const g = gameSel.value;
+  const toc = ['## Interface: ' + (g === curGame && S.data ? (S.iface || GAMES[g].iface) : GAMES[g].iface), '## Title: ' + title.value, notes.value ? '## Notes: ' + notes.value : null, author.value ? '## Author: ' + author.value : null, '## Version: 1.0.0', '## SavedVariables: ' + N + 'DB', '', 'Core.lua'];
   if (kind.value !== 'code') toc.push('Layout.xml');
   files[name.value.trim() + '.toc'] = toc.filter(x => x != null).join('\r\n') + '\r\n';
   const core = [
@@ -1372,7 +1378,11 @@ async function newAddon() {
   S.settings.author = author.value; S.settings.newParent = where;
   wd.settings.set({ author: author.value, newParent: where });
   const dir = await safe(() => wd.project.create(where, { name: name.value.trim(), files }), 'New Addon');
-  if (dir) { await openProject(dir); toast('Created ' + base(dir)); }
+  if (dir) {
+    const prod = g !== curGame && installedFl.find(x => gameOfProduct(x.product) === g);
+    if (prod) await switchFlavor(prod.product);
+    await openProject(dir); toast('Created ' + base(dir) + ' for ' + GAMES[g].label);
+  }
 }
 
 async function installAddon() {

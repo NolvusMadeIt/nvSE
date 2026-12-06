@@ -1,8 +1,17 @@
 import * as fengari from 'fengari';
-import { Runtime, T, PRELUDE, BLIZZ_LUA, TYPE_NAMES } from './runtime.js';
+import pako from 'pako';
+import { Runtime, T, PRELUDE, BLIZZ_LUA, TYPE_NAMES, animSpec, animGroupSpec } from './runtime.js';
 import STANDINS from './standins.lua';
 import GLOBALSTRINGS from './globalstrings.lua';
+import GAMECONST from './gameconst.lua';
+import WIDGETIMPL from './widgetimpl.lua';
 import { makeMethods } from './methods.js';
+import TYPEMETHODS from './typemethods.json';
+import APINS from './apinamespaces.json';
+import NSFUNCS from './nsfuncs.json';
+import RETURNS from './returns.json';
+import WLEVENTS from './events.json';
+import ENUMDATA from './enumdata.json';
 import { buildRegion, walk } from '../ui/engine.js';
 
 const { lua, lauxlib, to_luastring } = fengari;
@@ -28,14 +37,26 @@ P.natives = function () {
     if (k === '__script') return this.scriptSet(r, a[0], a[1], a[2]);
     const list = M[k] || [];
     const e = list.find(x => T[x.tag](r));
-    if (!e) return;
-    return e.fn(r, ...a);
+    const one = /^(GetScrollChild|GetParent|GetFontObject|GetAtlas|GetTexture|GetTextureFilePath|GetTextureFileID)$/.test(k);
+    if (!e) return one ? this.multi(undefined) : undefined;
+    const v = e.fn(r, ...a);
+    return v === undefined && one ? this.multi(undefined) : v;
   });
   this.fn('print', s => this.log(String(s)));
   this.fn('err', (m, tb) => this.error(m, tb));
   this.fn('ev', (ev, d) => { this.events.set(ev, (this.events.get(ev) || 0) + d); });
   this.fn('warn', s => this.warn(s));
   this.fn('now', () => this.now());
+  this.fn('chunkdir', (src) => (this.chunkDir && this.chunkDir.get(String(src))) || null);
+  const rawfn = (n, f) => { lua.lua_pushcfunction(L, L2 => { try { const r = f(L2); if (r == null) { lua.lua_pushnil(L2); return 1; } lua.lua_pushlstring(L2, r, r.length); return 1; } catch (e) { lua.lua_pushnil(L2); return 1; } }); lua.lua_setfield(L, -2, to_luastring(n)); };
+  const argb = (L2, i) => lua.lua_isstring(L2, i) ? lua.lua_tolstring(L2, i) : new Uint8Array(0);
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  rawfn('b64enc', L2 => { const b = argb(L2, 1); let o = ''; for (let i = 0; i < b.length; i += 3) { const n = (b[i] << 16) | ((b[i + 1] || 0) << 8) | (b[i + 2] || 0); o += B64[n >> 18 & 63] + B64[n >> 12 & 63] + (i + 1 < b.length ? B64[n >> 6 & 63] : '=') + (i + 2 < b.length ? B64[n & 63] : '='); } return to_luastring(o); });
+  rawfn('b64dec', L2 => { const b = argb(L2, 1); const out = []; let acc = 0, bits = 0; for (const c of b) { const v = B64.indexOf(String.fromCharCode(c === 45 ? 43 : c === 95 ? 47 : c)); if (v < 0) continue; acc = (acc << 6) | v; bits += 6; if (bits >= 8) { bits -= 8; out.push((acc >> bits) & 255); } } return Uint8Array.from(out); });
+  rawfn('hexenc', L2 => { const b = argb(L2, 1); let o = ''; for (const c of b) o += (c < 16 ? '0' : '') + c.toString(16); return to_luastring(o); });
+  rawfn('hexdec', L2 => { const s2 = String.fromCharCode(...argb(L2, 1)); const out = []; for (let i = 0; i + 1 < s2.length; i += 2) out.push(parseInt(s2.substr(i, 2), 16)); return Uint8Array.from(out); });
+  rawfn('compress', L2 => { const b = argb(L2, 1); const m = lua.lua_tointeger(L2, 2) || 0; const lv = lua.lua_tointeger(L2, 3) || 0; const o = { level: lv === 1 ? 1 : lv === 2 ? 9 : 6 }; return m === 1 ? pako.deflate(b, o) : m === 2 ? pako.gzip(b, o) : pako.deflateRaw(b, o); });
+  rawfn('decompress', L2 => { const b = argb(L2, 1); const m = lua.lua_tointeger(L2, 2) || 0; try { return m === 1 ? pako.inflate(b) : m === 2 ? pako.ungzip(b) : pako.inflateRaw(b); } catch (e) { try { return pako.inflate(b); } catch (e2) { return null; } } });
   lua.lua_pushcfunction(L, L2 => { lua.lua_pushvalue(L2, 1); this.objRef = lauxlib.luaL_ref(L2, lua.LUA_REGISTRYINDEX); return 0; });
   lua.lua_setfield(L, -2, to_luastring('objfn'));
   this.fn('known', (ot, k) => {
@@ -48,10 +69,32 @@ P.natives = function () {
     knownCache.set(key, v);
     return v;
   });
+  const tmProd = this.wlProd();
+  const TM = TYPEMETHODS[tmProd] || TYPEMETHODS.wow;
+  const tmSets = new Map(); const tmAll = new Set();
+  for (const t in TM) { tmSets.set(t, new Set(TM[t])); for (const k of TM[t]) tmAll.add(k); }
+  this.fn('valid', (ot, k) => { const s = tmSets.get(ot); return !s || !tmAll.has(k) || s.has(k); });
+  this.gapNames = new Set(tmAll);
+  for (const ns of Object.values(NSFUNCS[tmProd] || {})) for (const f of ns) this.gapNames.add(f);
+  this.missingTpl = new Map();
+  this.noteMissingTpl = t => {
+    lauxlib.luaL_traceback(L, L, null, 1);
+    const tb = lua.lua_tojsstring(L, -1); lua.lua_pop(L, 1);
+    const f = [...tb.matchAll(/\n\s*(?:\[string "([^"]*)"\]|([^:\n]+\.(?:lua|xml))):\d+:/gi)].map(x => lc(x[1] || x[2])).find(x => !/^(prelude|standins|widgetimpl|=)/.test(x));
+    const k = f || '';
+    if (!this.missingTpl.has(k)) this.missingTpl.set(k, new Set());
+    this.missingTpl.get(k).add(t);
+  };
+  const RT = RETURNS[tmProd] || RETURNS.wow;
+  this.fn('apiret', k => RT.api[k] || null);
+  const uiret = (t, k, d = 0) => { if (d > 12 || !t) return null; const v = RT.ui[t + ':' + k]; if (v) return v; for (const q of (RT.uiinh[t] || [])) { const r = uiret(q, k, d + 1); if (r) return r; } return null; };
+  this.fn('uiret', (t, k) => uiret(t, k));
+  const loret = (t, k, d = 0) => { const o = RT.lo[t]; if (!o || d > 12) return null; if (k in o.m) return o.m[k]; for (const q of o.i) { const r = loret(q, k, d + 1); if (r != null) return r; } return null; };
+  this.fn('loret', (t, k) => loret(t, k));
   this.fn('frameType', t => this.frameTypeOk(t));
   this.fn('create', (ftype, name, pid, template) => {
     const p = pid != null ? this.regs.get(pid) : null;
-    if (template) for (const t of String(template).split(',').map(s => s.trim()).filter(Boolean)) if (!this.data.templates.has(lc(t)) && !this.data.templates.has(t)) this.warn('CreateFrame: template "' + t + '" was not found; it is ignored here.');
+    if (template) for (const t of String(template).split(',').map(s => s.trim()).filter(Boolean)) if (!this.data.templates.has(lc(t)) && !this.data.templates.has(t)) { this.warn('CreateFrame: template "' + t + '" was not found; it is ignored here.'); this.noteMissingTpl(t); }
     const r = this.createFrame(ftype, name || null, p, template || null);
     return r.id;
   });
@@ -64,7 +107,7 @@ P.natives = function () {
   this.fn('cvar', n => this.cvars[lc(n)]);
   this.fn('setcvar', (n, v) => { this.cvars[lc(n)] = v; });
   this.fn('reload', () => { this.reloadAsked = true; this.o.onReload && setTimeout(() => this.o.onReload(), 0); });
-  this.fn('build', () => this.multi('12.0.0', '60000', 'Dec 1 2026', this.interface || 120000, '', '', this.interface || 120000));
+  this.fn('build', () => this.isForever() ? this.multi('1.60.1', '70338', 'Nov 04 2026', 16001, '', '', 16001) : this.multi('12.0.0', '60000', 'Dec 1 2026', this.interface || 120000, '', '', this.interface || 120000));
   this.fn('loggedIn', () => !!this.loaded);
   this.fn('player', f => {
     const p = this.o.player || {};
@@ -74,14 +117,37 @@ P.natives = function () {
     return d[f];
   });
   this.fn('meta', (a, k) => { const t = lc(a) === lc(this.o.name) ? this.toc : (this.depTocs && this.depTocs.get(lc(a))); return t ? t[lc(k)] : undefined; });
+  this.fn('lodDep', a => !!(this.lodSet && this.lodSet.has(lc(a))));
+  this.fn('lazy', k => this.lazyLoad(k));
   this.fn('isLoaded', a => lc(a) === lc(this.o.name) || !!(this.depTocs && this.depTocs.has(lc(a))) || /^blizzard_/i.test(String(a)));
   this.fn('addonName', () => this.o.name);
-  this.fn('projectId', () => this.o.projectId || 1);
+  this.fn('projectId', () => this.o.projectId || (this.isForever() ? 18 : 1));
   this.fn('atlas', n => { const a = this.data.atlas[lc(n)]; if (!a) return undefined; const nl = a.l > 1 || a.r > 1 ? a.tw : 1, nt = a.t > 1 || a.b > 1 ? a.th : 1; return { width: a.w, height: a.h, rawSize: { x: a.w, y: a.h }, leftTexCoord: a.l / nl, rightTexCoord: a.r / nl, topTexCoord: a.t / nt, bottomTexCoord: a.b / nt, tilesHorizontally: false, tilesVertically: false, file: a.file, filename: String(a.file) }; });
-  this.fn('isEvent', e => !!(this.o.api.events && this.o.api.events[e]));
-  this.fn('isNS', n => !!(this.o.api.namespaces && this.o.api.namespaces[n]));
+  const wlEv = new Set(WLEVENTS[this.wlProd()] || WLEVENTS.wow);
+  this.fn('isEvent', e => !!(this.o.api.events && this.o.api.events[e]) || wlEv.has(e));
+  const nsSet = new Set(APINS[tmProd] || APINS.wow);
+  this.fn('isNS', n => !!(this.o.api.namespaces && this.o.api.namespaces[n]) || nsSet.has(n));
   this.fn('font', n => { if (!this.data.fonts.has(n) && !this.data.fonts.has(lc(n)) && !this.fontObjs.has(lc(n))) return undefined; return this.fontObject(n) || undefined; });
-  this.fn('newFont', n => this.newFont(n || null, null));
+  this.fn('newFont', n => (n && this.fontObjs.get(String(n).toLowerCase())) || this.newFont(n || null, null));
+  this.fn('animTpl', (n, kind) => {
+    if (typeof n !== 'string') return undefined;
+    const t = this.data.templates.get(lc(n));
+    if (!t || !t.el) return undefined;
+    const tag = t.el.tagName;
+    if (kind === 'group' ? tag !== 'AnimationGroup' : !/^(Animation|Alpha|Translation|LineTranslation|Rotation|Scale|LineScale|Path|FlipBook|TextureCoordTranslation|VertexColor|Scale)$/.test(tag)) return undefined;
+    const file = (t.el.ownerDocument && t.el.ownerDocument._wdFile) || 'xml';
+    return 'return ' + (kind === 'group' ? animGroupSpec(t.el, file) : animSpec(t.el, file));
+  });
+  this.fn('tplInfo', n => {
+    if (typeof n !== 'string') return undefined;
+    const t = this.data.templates.get(lc(n)) || this.data.templates.get(n);
+    if (!t || !t.el) return undefined;
+    const el = t.el, sz = [...el.children].find(c => c.tagName === 'Size');
+    const ad = sz && ([...sz.children].find(c => c.tagName === 'AbsDimension') || sz);
+    const kv = [];
+    for (const sec of el.children) if (sec.tagName === 'KeyValues') for (const k of sec.children) if (k.tagName === 'KeyValue') kv.push({ key: k.getAttribute('key') || '', keyType: k.getAttribute('keyType') || 'string', type: k.getAttribute('type') || 'string', value: k.getAttribute('value') || '' });
+    return { type: el.tagName, width: Number(ad && ad.getAttribute('x')) || 0, height: Number(ad && ad.getAttribute('y')) || 0, inherits: el.getAttribute('inherits') || undefined, sourceLocation: t.source || '', keyValues: kv };
+  });
   return 1;
 };
 
@@ -104,6 +170,8 @@ P.click = function (r, button, down) {
 P.fire = function (ev, ...args) { return this.callLua('WD_event', ev, ...args)[0] || 0; };
 
 const GAME_TYPES = ['standard', 'forever', 'camelot', 'plunderstorm', 'wowhack', 'mainline', 'classic', 'vanilla', 'tbc', 'wrath', 'cata', 'mists', 'wowlabs'];
+P.wlProd = function () { return { camelot: 'wowf', forever: 'wowf', vanilla: 'wow_classic_era', mists: 'wow_classic', cata: 'wow_classic', wrath: 'wow_classic', tbc: 'wow_anniversary' }[String(this.o.game || 'Camelot').toLowerCase()] || 'wow'; };
+P.isForever = function () { const g = String(this.o.game || 'Camelot').toLowerCase(); return g === 'camelot' || g === 'forever'; };
 P.tocSuffixes = function () {
   const g = String(this.o.game || 'Camelot').toLowerCase();
   const m = { camelot: ['_Camelot', '_Forever', '_Mainline'], forever: ['_Camelot', '_Forever', '_Mainline'], standard: ['_Standard', '_Mainline'], mists: ['_Mists', '_Classic'], vanilla: ['_Vanilla', '_Classic'], tbc: ['_TBC', '_BCC', '_Classic'], wrath: ['_Wrath', '_WOTLKC', '_Classic'], cata: ['_Cata', '_Classic'] };
@@ -163,16 +231,27 @@ P.enums = function () {
     const vals = list.map(x => +x.value).filter(isFinite);
     if (vals.length) parts.push('Enum.' + name + 'Meta={MinValue=' + Math.min(...vals) + ',MaxValue=' + Math.max(...vals) + ',NumValues=' + vals.length + '}');
   }
+  const ED = ENUMDATA[this.wlProd()] || ENUMDATA.wow;
+  const okk = k => /^[A-Za-z_]\w*$/.test(k);
+  const litv = v => typeof v === 'number' ? String(v) : typeof v === 'boolean' ? String(v) : typeof v === 'string' ? JSON.stringify(v) : null;
+  for (const [name, vals] of Object.entries(ED.enums)) { if (!okk(name)) continue; const kv = Object.entries(vals).filter(([k, v]) => okk(k) && litv(v) != null); parts.push('do local t = ' + (ED.globals ? '{}' : 'Enum.' + name + ' or {}') + ' Enum.' + name + ' = t ' + kv.map(([k, v]) => 't.' + k + '=' + litv(v)).join(' ') + ' end'); }
+  for (const [k, v] of Object.entries(ED.globals || {})) if (okk(k) && litv(v) != null) parts.push('if rawget(_G, "' + k + '") == nil then ' + k + '=' + litv(v) + ' end');
+  if (ED.globals && ENUMDATA[this.wlProd()]) parts.push('do local keep = {' + Object.keys(ED.enums).filter(okk).map(k => k + '=true').join(',') + '} for k in pairs(Enum) do if not keep[k] then Enum[k] = nil end end end');
+  parts.push('Constants = Constants or {}');
+  for (const [name, vals] of Object.entries(ED.consts)) { if (!okk(name) || !vals || typeof vals !== 'object') continue; const kv = Object.entries(vals).filter(([k, v]) => okk(k) && litv(v) != null); parts.push('do local t = Constants.' + name + ' or {} Constants.' + name + ' = t ' + kv.map(([k, v]) => 't.' + k + '=' + litv(v)).join(' ') + ' end'); }
   this.runChunk(parts.join('\n'), '=Enum', [], true);
   this.runChunk('Constants = Constants or {}', '=Constants', [], true);
-  const lit = v => typeof v === 'number' ? String(v) : typeof v === 'string' ? JSON.stringify(v) : typeof v === 'boolean' ? String(v) : v && v.ref && /^[\w.]+$/.test(v.ref) ? v.ref : 'nil';
+  const lit = v => typeof v === 'number' ? String(v) : typeof v === 'string' ? JSON.stringify(v) : typeof v === 'boolean' ? String(v) : v && v.ref && /^[\w.]+$/.test(v.ref) ? v.ref : v && v.expr && /^[\w.\s+\-*\/%^()]+$/.test(v.expr) ? v.expr : 'nil';
+  const heads = [];
   let later = [];
   for (const [name, list] of Object.entries(this.o.api.constants || {})) {
     if (!/^[A-Za-z_]\w*$/.test(name) || !Array.isArray(list)) continue;
-    const kv = list.filter(x => x && /^[A-Za-z_]\w*$/.test(x.name)).map(x => x.name + '=' + lit(x.value)).join(',');
-    later.push('Constants.' + name + '={' + kv + '}');
+    heads.push('Constants.' + name + '=Constants.' + name + ' or {}');
+    for (const x of list) if (x && /^[A-Za-z_]\w*$/.test(x.name)) later.push('{Constants.' + name + ',' + JSON.stringify(x.name) + ',function() return ' + lit(x.value) + ' end}');
   }
-  for (let pass = 0; pass < 3 && later.length; pass++) later = later.filter(c => !this.runChunk(c, '=Constants', [], true));
+  this.runChunk(heads.join('\n'), '=Constants', [], true);
+  this.runChunk('local L={' + later.join(',\n') + '}\nfor pass=1,8 do local left={} for _,e in ipairs(L) do local ok,v=pcall(e[3]) if ok and v~=nil then if rawget(e[1],e[2])==nil then e[1][e[2]]=v end else left[#left+1]=e end end if #left==#L then break end L=left end', '=Constants', [], true);
+  if (ED.globals && ENUMDATA[this.wlProd()]) this.runChunk('local keep = ' + JSON.stringify(Object.fromEntries(Object.entries(ED.consts).map(([k, v]) => [k, v && typeof v === 'object' ? Object.keys(v) : []]))).replace(/"([A-Za-z_]\w*)":/g, '$1=').replace(/\[/g, '{').replace(/\]/g, '}') + ' for n, t in pairs(Constants) do local ks = keep[n] if not ks then Constants[n] = nil elseif type(t) == "table" then local s = {} for _, k in ipairs(ks) do s[k] = true end for k in pairs(t) do if not s[k] then t[k] = nil end end end end', '=Constants', [], true);
 };
 
 P.apiDefaults = function () {
@@ -184,14 +263,20 @@ P.apiDefaults = function () {
     if (t === 'table') return '{}';
     if (structs[t] && depth < 2) return '{' + structs[t].filter(f => !f.nilable && /^[A-Za-z_]\w*$/.test(f.name)).map(f => f.name + '=' + val(f.type, depth + 1)).filter(x => !/=nil$/.test(x)).join(',') + '}';
     if (api.enums[t]) return '0';
+    if (/Object$/.test(t)) return 'WD_stubobj()';
     return 'nil';
   };
-  const lines = ['local A = {}'];
+  const WLRT = RETURNS[this.wlProd()] || RETURNS.wow;
+  const lines = ['local A = {}', 'function WD_stubobj() local n = function() end return setmetatable({}, { __index = function() return n end }) end'];
   for (const [full, f] of Object.entries(api.functions || {})) {
     if (!/^[\w.]+$/.test(full)) continue;
     const rets = f.returns.map(r => (r.nilable ? 'nil' : val(r.type, 0)));
+    const wl = WLRT.api[full];
+    if (wl && wl[0] === '?') { lines.push('A[' + JSON.stringify(full) + ']=function() end'); continue; }
+    if (wl && f.returns.some((r, i) => !r.nilable && rets[i] === 'nil')) { lines.push('A[' + JSON.stringify(full) + ']=function() return WD_retvals(' + JSON.stringify(wl) + ') end'); continue; }
     lines.push('A[' + JSON.stringify(full) + ']=function() return ' + (rets.length ? rets.join(',') : 'nil') + ' end');
   }
+  lines.push('for k, v in pairs(WD_LEGACY or {}) do if A[k] == nil then if v == WD_LEGACY_N and WD_apistub then v = WD_apistub(k) or v end A[k] = v end end');
   lines.push('WD_APIDEF = A');
   this.runChunk(lines.join('\n'), '=apidefaults', [], true);
 };
@@ -211,6 +296,7 @@ P.makeUIParent = function () {
 
 P.loadXml = async function (rel, text, read) {
   text = text.replace(/^\uFEFF/, '');
+  for (const m of text.matchAll(/<SimpleHTML\b[^>]*\bfile\s*=\s*"([^"]+)"/gi)) await this.prefetchHtml(m[1], read);
   text = text.replace(/<[A-Za-z][^>]*>/g, tag => tag.replace(/\s([A-Za-z_][\w.-]*):[\w.-]+\s*=\s*("[^"]*"|'[^']*')/g, (m, pre) => (pre === 'xmlns' || new RegExp('xmlns:' + pre + '\\s*=').test(text)) ? m : ''));
   const doc = new DOMParser().parseFromString(text, 'text/xml');
   if (doc.querySelector('parsererror')) { const pe = doc.querySelector('parsererror'); const lm = /line (\d+)/i.exec(pe.textContent); this.error(rel + ':' + (lm ? lm[1] : 1) + ': XML error: ' + pe.textContent.split('\n')[0], ''); return; }
@@ -218,11 +304,12 @@ P.loadXml = async function (rel, text, read) {
   this.addonDocs.add(doc);
   this.data.addXml(text, rel, 10, doc);
   const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/') + 1) : '';
-  for (const el of Array.from(doc.documentElement.children)) {
+  const flat = es => es.flatMap(e => e.tagName === 'ScopedModifier' ? flat(Array.from(e.children)) : [e]);
+  for (const el of flat(Array.from(doc.documentElement.children))) {
     const tag = el.tagName;
     if (tag === 'Include' || tag === 'Script') {
       const f = el.getAttribute('file');
-      if (f) await this.loadFile(dir + f.replace(/\\/g, '/'), read);
+      if (f) await this.loadFile(dir + f.replace(/\\/g, '/'), read, dir.startsWith('../') ? dir.split('/').slice(0, 2).join('/') + '/' + f.replace(/\\/g, '/') : f.replace(/\\/g, '/'));
       else if (tag === 'Script' && el.textContent.trim()) {
         const idx = text.indexOf(el.textContent);
         const line = idx >= 0 ? text.slice(0, idx).split('\n').length : 1;
@@ -231,33 +318,127 @@ P.loadXml = async function (rel, text, read) {
       continue;
     }
     if (tag === 'Font' || tag === 'FontFamily') { const n = el.getAttribute('name'); if (n) this.fontObject(n); continue; }
+    if (el.getAttribute('intrinsic') === 'true' || !this.xmlTagOk(tag)) continue;
     if (el.getAttribute('virtual') === 'true' || tag === 'Texture' || tag === 'FontString' || tag === 'Animations' || tag === 'AnimationGroup') continue;
     try { this.buildXmlFrame(el); } catch (e) { console.error(e); this.error(rel + ':1: could not build frame ' + (el.getAttribute('name') || tag) + ': ' + e.message, ''); }
   }
 };
 
-P.loadFile = async function (rel, read) {
+P.htmlKey = function (f) { return lc(String(f).replace(/\//g, '\\').replace(/^\\+/, '')); };
+P.prefetchHtml = async function (file, read) {
+  this.htmlFiles = this.htmlFiles || new Map();
+  const key = this.htmlKey(file);
+  if (this.htmlFiles.has(key)) return;
+  const parts = String(file).replace(/\\/g, '/').split('/').filter(Boolean);
+  let text = null;
+  if (parts.length > 3 && lc(parts[0]) === 'interface' && lc(parts[1]) === 'addons' && this.readDep) { try { text = await this.readDep(parts[2], parts.slice(3).join('/')); } catch { text = null; } }
+  this.htmlFiles.set(key, text);
+};
+P.htmlBlocks = function (html) {
+  const out = [];
+  const body = html.replace(/<!--[\s\S]*?-->/g, '');
+  for (const m of body.matchAll(/<(p|h1|h2|h3)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)) out.push(m[2].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim());
+  return out;
+};
+P.fillSimpleHtml = function (r) {
+  if (!r || r.type !== 'simplehtml' || !r.attrs || !r.attrs.file || !this.htmlFiles) return;
+  const html = this.htmlFiles.get(this.htmlKey(r.attrs.file));
+  if (!html) return;
+  for (const t of this.htmlBlocks(html)) { const fs = this.textureFor(r, 'ARTWORK', null, 0, 'FontString'); fs.text = t; }
+};
+P.loadFile = async function (rel, read, alt) {
+  if (typeof process !== 'undefined' && process.env.WD_TRACE) console.error('LOAD', rel);
   rel = rel.replace(/\\/g, '/').replace(/^\.\//, '');
+  const segs = [];
+  for (const q of rel.split('/')) { if (q === '' || q === '.') continue; if (q === '..') { if (segs.length && segs[segs.length - 1] !== '..') segs.pop(); else segs.push('..'); } else segs.push(q); }
+  rel = segs.join('/');
   let text;
+  let up = 0; while (segs[up] === '..') up++;
+  if (up >= 1 && segs.length > up + 1 && this.readDep) {
+    const other = segs[up], rest = segs.slice(up + 1).join('/');
+    try { text = await this.readDep(other, rest); } catch { text = null; }
+    const shown = '../' + other + '/' + rest;
+    if (text == null && alt && alt !== rel) return this.loadFile(alt, read);
+    if (text == null) { this.warn(shown + ': file listed but not found, skipped like the game does'); return; }
+    if (/\.lua$/i.test(rest)) this.runChunk(text, '@' + other + '/' + rest, [this.curName || this.o.name, this.curNs || this.ns]);
+    else if (/\.xml$/i.test(rest)) await this.loadXml(shown, text, read);
+    return;
+  }
   try { text = await read(rel); } catch { text = null; }
+  if (text == null && alt && alt !== rel) return this.loadFile(alt, read);
   if (text == null) { this.warn(rel + ': file listed but not found, skipped like the game does'); return; }
   if (/\.lua$/i.test(rel)) this.runChunk(text, '@' + (this.curPrefix || '') + rel, [this.curName || this.o.name, this.curNs || this.ns]);
   else if (/\.xml$/i.test(rel)) await this.loadXml(rel, text, read);
 };
 
-P.start = async function ({ tocText, read, readDep, blizz, saved }) {
+P.buildLazy = function (files) {
+  const idx = new Map(), text = new Map();
+  const rank = p => (/\/(classic|vanilla|wrath|cata|mists|tbc|bcc|era)\b|_(classic|vanilla|wrath|cata|mists|tbc|bcc|era)\.lua$/i.test(p) ? 1 : 0);
+  const lod = new Set();
+  for (const f of files || []) if (f && f.text && /\.toc$/.test(f.path) && (/^##\s*LoadOnDemand\s*:\s*1/mi.test(f.text) || /^##\s*OnlyBetaAndPTR\s*:\s*1/mi.test(f.text))) lod.add(f.path.split('/').slice(0, 3).join('/'));
+  for (const f of files || []) {
+    if (!f || !f.text || !/\.lua$/.test(f.path) || lod.has(f.path.split('/').slice(0, 3).join('/'))) continue;
+    text.set(f.path, f.text);
+    for (const m of f.text.matchAll(/^(?:function\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*[:(]|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*=[^=])/gm)) {
+      const k = m[1] || m[2];
+      if (k === 'local' || k === 'function') continue;
+      const a = idx.get(k);
+      if (!a) idx.set(k, [f.path]); else if (!a.includes(f.path)) a.push(f.path);
+    }
+  }
+  for (const a of idx.values()) a.sort((x, y) => rank(x) - rank(y) || x.length - y.length);
+  this.lazyIdx = idx; this.lazyText = text; this.lazyDone = new Set();
+};
+
+P.lazyLoad = function (k) {
+  const a = this.lazyIdx && this.lazyIdx.get(String(k));
+  if (!a) return false;
+  for (const p of a) {
+    if (this.lazyDone.has(p)) continue;
+    this.lazyDone.add(p);
+    const dir = p.split('/')[2];
+    this.lazyNS = this.lazyNS || new Map();
+    if (!this.lazyNS.has(dir)) { lua.lua_newtable(this.L); this.lazyNS.set(dir, { _ref: lauxlib.luaL_ref(this.L, lua.LUA_REGISTRYINDEX) }); }
+    this.runChunk(this.lazyText.get(p), '@' + p.replace(/^interface\/addons\//, ''), [dir, this.lazyNS.get(dir)], true);
+    if (String(k).includes('.') || this.lazyHas(k)) return true;
+  }
+  return false;
+};
+
+P.lazyHas = function (k) {
+  const L = this.L, top = lua.lua_gettop(L);
+  lua.lua_pushglobaltable(L);
+  lua.lua_pushstring(L, to_luastring(String(k)));
+  lua.lua_rawget(L, -2);
+  const has = !lua.lua_isnil(L, -1);
+  lua.lua_settop(L, top);
+  return has;
+};
+
+P.start = async function ({ tocText, read, readDep, blizz, blizzLazy, saved }) {
   const L = this.L;
+  this.buildLazy(blizzLazy);
+  for (const b of blizz || []) if (this.lazyDone) this.lazyDone.add('interface/addons/' + String(b.path || '').replace(/^interface\/addons\//, ''));
+  this.readDep = readDep;
   this.natives();
   const st = lauxlib.luaL_loadbuffer(L, to_luastring(PRELUDE), null, to_luastring('=prelude'));
   if (st !== lua.LUA_OK) throw new Error('prelude: ' + lua.lua_tojsstring(L, -1));
   lua.lua_rotate(L, -2, 1);
   if (lua.lua_pcall(L, 1, 0, 0) !== lua.LUA_OK) throw new Error('prelude: ' + lua.lua_tojsstring(L, -1));
   this.enums();
+  this.runChunk(WIDGETIMPL, '=widgetimpl', [], false);
   this.runChunk(GLOBALSTRINGS, '=GlobalStrings', [], true);
-  for (const b of blizz || []) if (b.text) this.runChunk(b.text, '@' + b.name, [], true);
-  this.callLua('WD_after');
+  this.runChunk(GAMECONST, '=GameConstants', [], true);
   this.apiDefaults();
+  this.runChunk(STANDINS.slice(0, STANDINS.indexOf('local function def(')), '=apidefaults', [], true);
+  const bns = new Map();
+  const bnsFor = path => { const m = /addons\/([^/]+)\//i.exec(String(path || '')); const raw = m ? m[1] : 'Blizzard'; const key = raw.toLowerCase(); if (!bns.has(key)) { lua.lua_newtable(L); bns.set(key, { name: (this.data && this.data.addonNames && this.data.addonNames[key]) || raw.replace(/^blizzard_/i, 'Blizzard_').replace(/_(\w)/g, (a, c) => '_' + c.toUpperCase()), t: { _ref: lauxlib.luaL_ref(L, lua.LUA_REGISTRYINDEX) } }); } return bns.get(key); };
+  this.blizzNames = new Set((blizz || []).map(b => String(b.name || '').toLowerCase()));
+  for (const b of blizz || []) if (b.text) { const e = bnsFor(b.path); this.runChunk(b.text, '@' + b.name, [e.name, e.t], true); }
+  this.runChunk('if WD_EXPRCONST then WD_EXPRCONST() end', '=GameConstants', [], true);
+  this.callLua('WD_after');
   this.runChunk(STANDINS, '=standins', [], true);
+  { const nsf = NSFUNCS[this.wlProd()]; if (nsf) { const lst = Object.entries(nsf).filter(([n]) => /^(C_\w+|Kiosk)$/.test(n)); this.runChunk('local NSF = {' + lst.map(([n, fs]) => n + '={' + fs.map(f => JSON.stringify(f)).join(',') + '}').join(',') + '}\nWD_nsFinalize(NSF)', '=namespaces', [], true); } }
   this.makeUIParent();
   const { toc, files } = this.parseToc(tocText);
   this.toc = toc;
@@ -292,9 +473,10 @@ P.start = async function ({ tocText, read, readDep, blizz, saved }) {
     this.depSV = (this.depSV || []).concat(sv);
     this.fire('ADDON_LOADED', dep);
   };
+  this.lodSet = new Set([...depNames(toc), ...[toc.dependencies, toc.requireddeps].filter(Boolean).join(',').split(',')].map(x => lc(String(x).trim())).filter(x => /^blizzard_/.test(x)));
   for (const d of depNames(toc)) await loadDep(d, new Set());
   const reqNames = t => [t.dependencies, t.requireddeps, ...Object.keys(t).filter(k => /^dep/.test(k)).map(k => t[k])].filter(Boolean).join(',').split(',').map(x => x.trim()).filter(Boolean);
-  const missing = reqNames(toc).filter(d => !/^blizzard_/i.test(d) && !this.depTocs.has(lc(d)));
+  const missing = reqNames(toc).filter(d => !/^blizzard_/i.test(d) && !this.depTocs.has(lc(d))).filter((d, i, a) => a.findIndex(x => lc(x) === lc(d)) === i);
   if (missing.length) {
     this.error(this.o.name + ' needs ' + missing.join(', ') + ', which ' + (missing.length > 1 ? 'are' : 'is') + ' not in your AddOns folder. The game will not load this addon without ' + (missing.length > 1 ? 'them' : 'it') + '.', '');
     this.loaded = true; this.changed(); return;
@@ -320,6 +502,11 @@ P.tick = function (dt) { this.callLua('WD_tick', dt); if (this._sizeQ && this._s
 export function blizzPicks(paths) {
   const have = new Set(paths);
   return BLIZZ_LUA.map(p => 'interface/addons/' + p).filter(p => have.has(p));
+}
+
+export function blizzLazyPaths(paths) {
+  const picked = new Set(blizzPicks(paths));
+  return (paths || []).filter(p => /^interface\/addons\/blizzard_[^/]+\/.*\.(lua|toc)$/.test(p) && !/apidocumentation/.test(p) && !picked.has(p));
 }
 
 export { Runtime };

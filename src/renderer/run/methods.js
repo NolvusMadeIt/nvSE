@@ -1,4 +1,4 @@
-import { T, isTex, LuaErr } from './runtime.js';
+import { T, isTex, LuaErr, TYPE_NAMES } from './runtime.js';
 
 const lc = s => String(s || '').toLowerCase();
 const POINTS = ['TOPLEFT', 'TOP', 'TOPRIGHT', 'LEFT', 'CENTER', 'RIGHT', 'BOTTOMLEFT', 'BOTTOM', 'BOTTOMRIGHT'];
@@ -18,31 +18,54 @@ export function makeMethods(rt) {
     if (v && v.id) return v;
     throw new LuaErr('SetPoint: invalid relative region');
   };
-  const anchorSet = (r, a) => { r.anchors = (r.anchors || []).filter(x => x.point !== a.point); r.anchors.push(a); ch(); };
+  const tname = r => TYPE_NAMES[r.type] || TYPE_NAMES[r.kind] || 'Frame';
+  const anchorSet = (r, a) => { r.anchors = (r.anchors || []).filter(x => x.point !== a.point); r.anchors.push(a); r.anchors.sort((p, q) => POINTS.indexOf(p.point) - POINTS.indexOf(q.point)); ch(); };
+  const anchorCheck = (r, relTo, from) => {
+    const head = 'Action[SetPoint] failed because';
+    if (relTo === r) throw new LuaErr(head + '[Cannot anchor to itself]: attempted from: ' + tname(r) + ':' + from + '.');
+    if (!relTo || relTo === 'SCREEN') return;
+    const seen = new Set();
+    const target = (x, a) => {
+      if (a.relTo) return a.relTo;
+      if (a.relativeKey) { let c = x; for (const p of a.relativeKey.split('.').filter(Boolean)) { c = /^\$parent/i.test(p) ? c && c.parent : c && c[p]; if (!c || typeof c !== 'object' || !c.kind) return x.parent; } return c; }
+      if (a.relativeTo) { let p = x.parent, pn = ''; while (p) { if (p.name) { pn = p.name; break; } p = p.parent; } return rt.byName(a.relativeTo.replace(/\$parent/gi, pn)) || x.parent; }
+      return x.parent;
+    };
+    const dep = x => {
+      if (!x || x === 'SCREEN' || typeof x !== 'object' || seen.has(x)) return false;
+      if (x === r) return true;
+      seen.add(x);
+      for (const a of x.anchors || []) if (dep(target(x, a))) return true;
+      return false;
+    };
+    if (dep(relTo)) throw new LuaErr(head + '[Cannot anchor to a region dependent on it]: attempted from: ' + tname(r) + ':' + from + '.');
+  };
 
   def('R', 'SetPoint', (r, point, a2, a3, a4, a5) => {
-    point = String(point || '').toUpperCase();
-    if (!POINTS.includes(point)) throw new LuaErr('SetPoint: Invalid region point ' + point);
+    if (point == null) throw new LuaErr(tname(r) + ':SetPoint(): Usage: ("point" [, region or nil] [, "relativePoint"] [, offsetX, offsetY]');
+    const rawPoint = String(point);
+    point = rawPoint.toUpperCase();
+    if (!POINTS.includes(point)) throw new LuaErr(tname(r) + ':SetPoint(): Invalid region point ' + rawPoint);
     let relTo = r.parent || 'SCREEN', relPoint = point, x = 0, y = 0;
     if (typeof a2 === 'number') { x = a2; y = num(a3); }
     else if (typeof a2 === 'string' && POINTS.includes(a2.toUpperCase()) && (a3 == null || typeof a3 === 'number')) { relPoint = a2.toUpperCase(); x = num(a3); y = num(a4); }
     else {
       if (a2 !== undefined) relTo = rel(r, a2);
-      if (typeof a3 === 'string') { relPoint = a3.toUpperCase(); x = num(a4); y = num(a5); }
+      if (typeof a3 === 'string') { relPoint = a3.toUpperCase(); if (!POINTS.includes(relPoint)) throw new LuaErr(tname(r) + ':SetPoint(): Unknown region point ' + a3); x = num(a4); y = num(a5); }
       else if (typeof a3 === 'number') { x = a3; y = num(a4); }
     }
-    if (relTo === r) throw new LuaErr('SetPoint: Cannot anchor to itself');
+    anchorCheck(r, relTo, 'SetPoint');
     anchorSet(r, { point, relTo: relTo === 'SCREEN' ? 'SCREEN' : relTo, relativePoint: relPoint, x, y });
   });
   def('R', 'ClearAllPoints', r => { r.anchors = []; ch(); });
   def('R', 'ClearPoint', (r, p) => { r.anchors = (r.anchors || []).filter(x => x.point !== String(p).toUpperCase()); ch(); });
-  def('R', 'SetAllPoints', (r, t) => { const relTo = t === undefined || t === true ? (r.parent || 'SCREEN') : rel(r, t); r.anchors = [{ point: 'TOPLEFT', relTo, relativePoint: 'TOPLEFT', x: 0, y: 0 }, { point: 'BOTTOMRIGHT', relTo, relativePoint: 'BOTTOMRIGHT', x: 0, y: 0 }]; ch(); });
+  def('R', 'SetAllPoints', (r, ...av) => { const t = av[0]; const relTo = av.length >= 1 && t === undefined ? 'SCREEN' : t === undefined || t === true ? (r.parent || 'SCREEN') : rel(r, t); anchorCheck(r, relTo, 'SetAllPoints'); r.anchors = [{ point: 'TOPLEFT', relTo, relativePoint: 'TOPLEFT', x: 0, y: 0 }, { point: 'BOTTOMRIGHT', relTo, relativePoint: 'BOTTOMRIGHT', x: 0, y: 0 }]; ch(); });
   def('R', 'GetNumPoints', r => (r.anchors || []).length);
   def('R', 'GetPoint', (r, i) => {
     const a = (r.anchors || [])[num(i, 1) - 1];
     if (!a) return;
     const t = rt.layout().findRel(r, a);
-    return multi(a.point, t === 'SCREEN' ? rt.uiParent : t, a.relativePoint, a.x, a.y);
+    return multi(a.point, t === 'SCREEN' ? (a.relativeTo && /^uiparent$/i.test(a.relativeTo) ? rt.uiParent : undefined) : t, a.relativePoint, a.x, a.y);
   });
   def('R', 'GetPointByName', (r, p) => { const i = (r.anchors || []).findIndex(a => a.point === String(p).toUpperCase()); return i < 0 ? undefined : via('GetPoint', r, i + 1); });
   def('R', 'SetSize', (r, w, h) => { r.size = { w: num(w), h: num(h == null ? w : h) }; ch(); sized(r); });
@@ -84,8 +107,8 @@ export function makeMethods(rt) {
   def('R', 'IsDragging', r => !!(rt.moving && rt.moving.r === r));
   def('R', 'GetDrawLayer', r => multi(r.layer || 'ARTWORK', r.subLevel || 0));
   def('R', 'SetDrawLayer', (r, l, s) => { r.layer = String(l || 'ARTWORK').toUpperCase(); r.subLevel = num(s); ch(); });
-  def('R', 'SetVertexColor', (r, a, b, c, d) => { r.color = color(a, b, c, d); if (r.kind === 'fontstring') r.font = { ...r.font, color: r.color }; ch(); });
-  def('R', 'GetVertexColor', r => { const c = r.color || (r.font && r.font.color) || [1, 1, 1, 1]; return multi(c[0], c[1], c[2], c[3] == null ? 1 : c[3]); });
+  def('R', 'SetVertexColor', (r, a, b, c, d) => { r.color = color(a, b, c, d); r.vertexColor = r.color; if (r.kind === 'fontstring') r.font = { ...r.font, color: r.color }; ch(); });
+  def('R', 'GetVertexColor', r => { const c = r.vertexColor || (r.kind === 'fontstring' ? r.color || (r.font && r.font.color) : !r.colorTex && r.color) || [1, 1, 1, 1]; return multi(c[0], c[1], c[2], c[3] == null ? 1 : c[3]); });
 
   def('F', 'GetNumChildren', r => r.children.length);
   def('F', 'GetChildren', r => multi(...r.children));
@@ -105,6 +128,7 @@ export function makeMethods(rt) {
   def('F', 'IsToplevel', r => !!r.toplevel);
   def('F', 'SetFixedFrameStrata', (r, v) => { r.fixedStrata = !!v; });
   def('F', 'SetFixedFrameLevel', (r, v) => { r.fixedLevel = !!v; });
+  def('F', 'HasFixedFrameLevel', r => !!r.fixedLevel);
   def('F', 'EnableMouse', (r, v) => { r.mouse = v !== false && v != null; });
   def('F', 'IsMouseEnabled', r => !!r.mouse);
   def('F', 'EnableMouseWheel', (r, v) => { r.wheel = v !== false && v != null; });
@@ -119,7 +143,9 @@ export function makeMethods(rt) {
   def('F', 'IsResizable', r => !!r.resizable);
   def('F', 'SetClampedToScreen', (r, v) => { r.clamped = !!v; });
   def('F', 'IsClampedToScreen', r => !!r.clamped);
-  def('F', 'SetClampRectInsets SetHitRectInsets SetResizeBounds SetMinResize SetMaxResize SetDontSavePosition SetFlattensRenderLayers SetHyperlinksEnabled SetUsingParentLevel', () => { });
+  def('F', 'SetHitRectInsets', (r, l, rr, t, b) => { r.hitInsets = [num(l), num(rr), num(t), num(b)]; [r.hitLeft, r.hitRight, r.hitTop, r.hitBottom] = r.hitInsets; });
+  def('F', 'GetHitRectInsets', r => multi(...(r.hitInsets || [0, 0, 0, 0])));
+  def('F', 'SetClampRectInsets SetResizeBounds SetMinResize SetMaxResize SetDontSavePosition SetFlattensRenderLayers SetHyperlinksEnabled SetUsingParentLevel', () => { });
   def('F', 'SetUserPlaced', (r, v) => { r.userPlaced = !!v; });
   def('F', 'IsUserPlaced', r => !!r.userPlaced);
   def('F', 'RegisterForDrag', (r, ...b) => { r.drag = new Set(b.filter(Boolean).map(x => String(x).replace(/Up$|Down$/, ''))); r.mouse = true; });
@@ -155,12 +181,13 @@ export function makeMethods(rt) {
   const setTex = (t, v, a2, a3) => {
     t.atlas = null; t.atlasInfo = null; t.gradient = null; t.tc8 = null;
     if (v == null || v === '') { t.file = null; t.color = t.colorTex ? null : t.color; t.colorTex = false; }
-    else if (typeof v === 'number') { t.file = String(v); t.colorTex = false; }
-    else { t.file = String(v); t.colorTex = false; }
+    else if (typeof v === 'number') { t.file = String(v); t.fileID = v; t.colorTex = false; }
+    else { t.file = String(v); t.fileID = null; t.colorTex = false; }
     t.texCoords = null;
     ch();
   };
   const setAtlas = (t, name, useSize) => {
+    if (name == null || name === '') { t.atlas = null; t.atlasInfo = null; ch(); return; }
     const a = rt.data.atlas[lc(name)];
     t.file = null; t.atlas = name; t.atlasInfo = a || null; t.texCoords = null; t.tc8 = null; t.colorTex = false;
     if (a && useSize) t.size = { w: a.w, h: a.h };
@@ -174,8 +201,8 @@ export function makeMethods(rt) {
     setTex(t, v);
     if (extra) t.alphaMode = String(extra).toUpperCase();
   };
-  def('TX', 'SetTexture', (t, v) => setTex(t, v));
-  def('TX', 'GetTexture GetTextureFilePath GetTextureFileID', t => t.file || t.atlas || undefined);
+  def('TX', 'SetTexture', (t, v) => { setTex(t, v); return true; });
+  def('TX', 'GetTexture GetTextureFilePath GetTextureFileID', t => (t.file && t.fileID != null ? t.fileID : t.file) || t.atlas || undefined);
   def('TX', 'SetAtlas', (t, n, u) => setAtlas(t, n, u));
   def('TX', 'GetAtlas', t => t.atlas || undefined);
   def('TX', 'SetColorTexture', (t, a, b, c, d) => { t.file = null; t.atlas = null; t.atlasInfo = null; t.gradient = null; t.color = color(a, b, c, d); t.colorTex = true; ch(); });
@@ -232,6 +259,7 @@ export function makeMethods(rt) {
     const t = fontTarget(r);
     const f = rt.fontFrom(o);
     if (!f) { if (o == null) return; throw new LuaErr('SetFontObject: unknown font object'); }
+    for (let c = f; c; c = c.fontObj) if (c === r) throw new LuaErr((r.name || tname(r)) + ':SetFontObject(): Can\'t create a font object loop');
     t.fontObj = f; t.font = { ...f.font };
     if (f.justifyH && t.kind === 'fontstring' && !t.attrs.justifyH) t.justifyH = String(f.justifyH).toUpperCase();
     ch();
@@ -342,7 +370,7 @@ export function makeMethods(rt) {
   def('SB', 'GetReverseFill', r => !!r.reverse);
   def('SB', 'SetRotatesTexture', (r, v) => { r.rotatesTexture = !!v; });
   def('SB', 'SetFillStyle SetStatusBarDesaturated', () => { });
-  def('SF', 'SetScrollChild', (r, c) => { if (!c || !c.id) return; for (const x of rt.regs.values()) if (x.scrollChildOf === r) x.scrollChildOf = null; rt.setParent(c, r); c.scrollChildOf = r; r.scrollChild = c; c._scKey = null; ch(); });
+  def('SF', 'SetScrollChild', (r, c) => { if (!c || !c.id || c.kind !== 'frame') throw new LuaErr(tname(r) + ':SetScrollChild(): Usage: ' + tname(r) + ':SetScrollChild(frame)'); c.anchors = [{ point: 'TOPLEFT', relTo: r, relativePoint: 'TOPLEFT', x: 0, y: 0 }]; for (const x of rt.regs.values()) if (x.scrollChildOf === r) x.scrollChildOf = null; rt.setParent(c, r); c.scrollChildOf = r; r.scrollChild = c; c._scKey = null; ch(); });
   def('SF', 'GetScrollChild', r => r.scrollChild || undefined);
   const range = (r, v) => { const c = r.scrollChild; if (!c) return 0; const a = rt.rect(r), b = rt.rect(c); return Math.max(0, v ? (b.b - b.t) - (a.b - a.t) : (b.r - b.l) - (a.r - a.l)); };
   def('SF', 'GetVerticalScrollRange', r => range(r, true));
