@@ -52,6 +52,7 @@ export async function runAddon(X) {
   }
   if (!uiFilesCache) uiFilesCache = await wd.wow.uiFiles(['.lua']).catch(() => []);
   if (!spellCache) spellCache = await wd.wow.spells().catch(() => null);
+  if (RunView.worldShot === undefined) { RunView.worldShot = null; const u = await wd.wow.worldShot().catch(() => null); if (u) { const im = new Image(); im.src = u; RunView.worldShot = im; } }
   const svKey = 'wd.run.sv.' + root.toLowerCase();
   let f = S.files.get(key);
   if (!f) {

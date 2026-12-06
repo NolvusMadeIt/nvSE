@@ -135,7 +135,9 @@ export class RunView {
     const grd = ctx.createLinearGradient(0, 0, 0, g.sh * g.s);
     grd.addColorStop(0, '#1b2129'); grd.addColorStop(1, '#0d1014');
     ctx.fillStyle = grd; ctx.fillRect(0, 0, g.sw * g.s, g.sh * g.s);
-    Designer.prototype.drawBackdrop.call(this, ctx, g.sw * g.s, g.sh * g.s);
+    const ws = RunView.worldShot;
+    if (ws && ws.complete && ws.naturalWidth) { const w = g.sw * g.s, h = g.sh * g.s, sc = Math.max(w / ws.naturalWidth, h / ws.naturalHeight); ctx.drawImage(ws, (w - ws.naturalWidth * sc) / 2, (h - ws.naturalHeight * sc) / 2, ws.naturalWidth * sc, ws.naturalHeight * sc); }
+    else Designer.prototype.drawBackdrop.call(this, ctx, g.sw * g.s, g.sh * g.s);
     ctx.beginPath(); ctx.rect(0, 0, g.sw * g.s, g.sh * g.s); ctx.clip();
     const rt = this.rt;
     if (rt) {
