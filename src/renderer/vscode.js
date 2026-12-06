@@ -200,7 +200,7 @@ function drawTree(body, side) {
     const letter = mod ? (mk[2] === 'Added' ? 'U' : mk[2] === 'Deleted' ? 'D' : 'M') : '';
     const col = mod ? (letter === 'U' ? '#73c991' : letter === 'D' ? '#c74e39' : '#e2c08d') : '';
     const f = S.files.get(n.path);
-    const row = h('div', { class: 'ex-row' + (S.seSel && S.seSel.path === n.path ? ' sel' : '') + (n.path === S.active ? ' act' : ''), style: 'padding-left:' + (8 + depth * 8) + 'px', draggable: 'true', title: n.path },
+    const row = h('div', { class: 'ex-row' + (S.seSel && S.seSel.path === n.path ? ' sel' : '') + (n.path === S.active ? ' act' : ''), style: 'padding-left:' + (8 + depth * 8) + 'px', draggable: 'true', title: n.name + '\n' + n.path, 'data-tt-sub': X.fileKind ? X.fileKind(n) : '' },
       n.dir ? ci(open ? 'chevron-down' : 'chevron-right', 'tw') : h('span', { class: 'tw' }),
       n.dir ? null : fileGlyph(n),
       h('span', { class: 'nm', style: col ? 'color:' + col : '' }, n.name),

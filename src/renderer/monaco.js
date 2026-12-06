@@ -34,6 +34,12 @@ monaco.editor.defineTheme('wowdev', {
   rules: [{ token: 'keyword', foreground: 'C586C0' }, { token: 'type.identifier', foreground: '4EC9B0' }],
   colors: { 'editor.background': '#1e1e1e' }
 });
+monaco.editor.defineTheme('wowlight', { base: 'vs', inherit: true, rules: [], colors: {} });
+monaco.editor.defineTheme('wowwow', {
+  base: 'vs-dark', inherit: true,
+  rules: [{ token: 'keyword', foreground: 'FFD100' }, { token: 'string', foreground: '9CD67A' }, { token: 'comment', foreground: '8A7A5A' }, { token: 'type.identifier', foreground: '6FC3FF' }],
+  colors: { 'editor.background': '#120d08', 'editor.lineHighlightBackground': '#2a1e10', 'editorLineNumber.foreground': '#6b4f1d', 'editorLineNumber.activeForeground': '#ffd100', 'editor.selectionBackground': '#5a3d12', 'editorGutter.background': '#120d08' }
+});
 
 const TOC_TAGS = ['Interface', 'Title', 'Notes', 'Author', 'Version', 'Dependencies', 'RequiredDeps', 'OptionalDeps', 'LoadOnDemand', 'LoadWith', 'LoadManagers', 'SavedVariables', 'SavedVariablesPerCharacter', 'DefaultState', 'IconTexture', 'IconAtlas', 'AddonCompartmentFunc', 'AddonCompartmentFuncOnEnter', 'AddonCompartmentFuncOnLeave', 'Category', 'Group', 'X-Website', 'X-License', 'AllowLoadGameType', 'OnlyBetaAndPTR'];
 const SCRIPTS = ['OnLoad', 'OnShow', 'OnHide', 'OnEvent', 'OnUpdate', 'OnClick', 'PreClick', 'PostClick', 'OnDoubleClick', 'OnEnter', 'OnLeave', 'OnMouseDown', 'OnMouseUp', 'OnMouseWheel', 'OnDragStart', 'OnDragStop', 'OnReceiveDrag', 'OnSizeChanged', 'OnValueChanged', 'OnMinMaxChanged', 'OnTextChanged', 'OnEnterPressed', 'OnEscapePressed', 'OnTabPressed', 'OnEditFocusGained', 'OnEditFocusLost', 'OnChar', 'OnKeyDown', 'OnKeyUp', 'OnAttributeChanged', 'OnVerticalScroll', 'OnHorizontalScroll', 'OnScrollRangeChanged', 'OnTooltipSetDefaultAnchor', 'OnHyperlinkClick', 'OnHyperlinkEnter', 'OnHyperlinkLeave', 'OnCooldownDone'];

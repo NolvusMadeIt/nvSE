@@ -6,10 +6,18 @@ const project = require('./project');
 const updater = require('./updater');
 const gitx = require('./git');
 const github = require('./github');
+const bnet = require('./bnet');
 const ext = require('./ext');
-const STUDIO = (() => { if (process.platform !== 'win32') return null; try { if (fs.existsSync('E:\\')) return 'E:\\Nolvus Studio Editor'; } catch (e) { void e; } return null; })();
-const DATA = STUDIO ? path.join(STUDIO, 'Data') : app.getPath('appData');
-if (STUDIO) { const tmp = path.join(STUDIO, 'Temp'); try { fs.mkdirSync(tmp, { recursive: true }); } catch (e) { void e; } process.env.TEMP = tmp; process.env.TMP = tmp; app.setPath('temp', tmp); app.setPath('crashDumps', path.join(DATA, 'Crashpad')); }
+const DATA = (() => {
+  const env = process.env.NVSE_DATA_DIR;
+  if (env) return env;
+  if (app.isPackaged) { try { const d = JSON.parse(fs.readFileSync(path.join(path.dirname(process.execPath), 'nvse-data.json'), 'utf8')).dataDir; if (d) return d; } catch (e) { void e; } }
+  return app.getPath('appData');
+})();
+process.env.NVSE_DATA_DIR = DATA;
+if (DATA !== app.getPath('appData')) { const tmp = path.join(DATA, 'Temp'); try { fs.mkdirSync(tmp, { recursive: true }); } catch (e) { void e; } process.env.TEMP = tmp; process.env.TMP = tmp; app.setPath('temp', tmp); app.setPath('crashDumps', path.join(DATA, 'Crashpad')); }
+const GH_HANDOFF = process.env.NVSE_GH_SESSION || null; delete process.env.NVSE_GH_SESSION;
+const LAUNCHER_DIR = path.join(path.dirname(DATA), 'nvSE Launcher');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'wowtex', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true } }, { scheme: 'wdext', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
@@ -75,7 +83,7 @@ function fromLauncher() {
 }
 function openLauncher() {
   const la = process.env.LOCALAPPDATA || app.getPath('home');
-  const c = [path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe'), ...(STUDIO ? [path.join(STUDIO, 'nvSE Launcher', 'nvSE Launcher.exe')] : []), path.join(la, 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvse-launcher', 'nvSE Launcher.exe')];
+  const c = [path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(LAUNCHER_DIR, 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvse-launcher', 'nvSE Launcher.exe')];
   const exe = c.find(x => { try { return fs.existsSync(x); } catch (e) { return false; } });
   if (exe) { require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); return true; }
   return false;
@@ -87,6 +95,7 @@ app.whenReady().then(() => {
     app.exit(0);
     return;
   }
+  if (GH_HANDOFF) { try { github.importSession(JSON.parse(Buffer.from(GH_HANDOFF, 'base64').toString('utf8'))); } catch (e) { void e; } }
   loadSettings();
   const lf = app.isPackaged ? path.join(process.resourcesPath, 'listfile.csv') : path.join(__dirname, '..', '..', 'assets', 'listfile.csv');
   game = new Game(path.join(userDir(), 'gamecache'), lf);
@@ -259,6 +268,13 @@ h('git:publish', async (d, name, priv, desc) => {
   await gitx.push(d);
   return repo.html_url;
 });
+h('bnet:account', () => bnet.account());
+h('bnet:configured', () => bnet.configured());
+h('bnet:signIn', r => bnet.startSignIn(r));
+h('bnet:cancel', () => bnet.cancelSignIn());
+h('bnet:refresh', () => bnet.refresh());
+h('bnet:character', (r, n) => bnet.character(r, n));
+h('bnet:signOut', () => bnet.signOut());
 h('github:account', () => github.account());
 h('github:startSignIn', () => github.startSignIn());
 h('github:finishSignIn', () => github.finishSignIn());
@@ -286,7 +302,7 @@ h('project:openTerminal', d => { require('child_process').spawn('cmd.exe', ['/c'
 h('app:openLauncher', () => {
   const exe = path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe');
   const alt = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe');
-  const f = [exe, ...(STUDIO ? [path.join(STUDIO, 'nvSE Launcher', 'nvSE Launcher.exe')] : []), alt].find(x => fs.existsSync(x));
+  const f = [exe, path.join(LAUNCHER_DIR, 'nvSE Launcher.exe'), alt].find(x => fs.existsSync(x));
   if (!f) throw new Error('The nvSE Launcher is not installed.');
   shell.openPath(f); return true;
 });

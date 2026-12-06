@@ -436,3 +436,9 @@ body.sashing webview, body.sashing iframe, body.sashing canvas { pointer-events:
 #activity .act .vsi { display:flex; width:24px; height:24px; color:#c5c5c5; opacity:.75; }
 #activity .act.on .vsi, #activity .act:hover .vsi { color:#ffffff; opacity:1; }
 #activity .act .vsi svg { width:24px; height:24px; stroke:none; stroke-width:0; fill:none; }
+
+.wi img { display:block; width:100%; height:100%; border-radius:2px; box-shadow:0 0 0 1px #000, 0 0 0 2px rgba(184,145,59,.55); }
+.ficon.wi { width:16px; height:16px; margin-right:6px; }
+.vi.wi { display:inline-flex; width:18px; height:18px; }
+#activity .vsi.wi { width:28px; height:28px; display:block; }
+#activity .act { opacity:.75; } #activity .act.on { opacity:1; }

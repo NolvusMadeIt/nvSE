@@ -1,5 +1,7 @@
-import { VSICONS } from './vsicons.js';
+import { WI, WA, WF } from './wowicons.js';
 import './styles.css';
+import './themes.css';
+import { initTooltips, setTooltipMode } from './tooltip.js';
 import { monaco, ctx as mctx, lint } from './monaco.js';
 import { loadGame } from './gameload.js';
 import { runAddon as runAddonTab } from './run/runtab.js';
@@ -90,7 +92,7 @@ function buildShell() {
     h('div', { id: 'menubar' }),
     h('div', { id: 'toolbar' }),
     h('div', { id: 'main' },
-      h('nav', { id: 'activity' }, [['files', 'Solution Explorer'], ['git', 'Git Changes'], ['gitrepo', 'Git Repository'], ['tools', 'Toolbox'], ['tex', 'Textures and atlases'], ['api', 'WoW API'], ['gear', 'Settings']].map(([n, t]) => h('div', { class: 'act', 'data-p': n === 'gear' ? 'settings' : n, title: t, onclick: () => showPanel(n === 'gear' ? 'settings' : n) }, h('span', { class: 'vsi', html: VSICONS[n] })))),
+      h('nav', { id: 'activity' }, [['files', 'Solution Explorer'], ['git', 'Git Changes'], ['gitrepo', 'Git Repository'], ['tools', 'Toolbox'], ['tex', 'Textures and atlases'], ['api', 'WoW API'], ['gear', 'Settings']].map(([n, t]) => h('div', { class: 'act', 'data-p': n === 'gear' ? 'settings' : n, title: t, onclick: () => showPanel(n === 'gear' ? 'settings' : n) }, h('span', { class: 'vsi wi', html: '<img src="' + WA[n] + '">' })))),
       h('aside', { id: 'side' }),
       h('section', { id: 'center' },
         h('div', { id: 'tabs' }),
@@ -100,7 +102,7 @@ function buildShell() {
     h('footer', { id: 'status' }, h('span', { id: 'st-proj' }, 'No addon open'), h('span', { class: 'grow' }), h('span', { id: 'st-pos' }), h('span', { id: 'st-lang' }), h('span', { id: 'st-game' })),
     h('div', { id: 'toasts' }));
   S.editor = monaco.editor.create($('#editor-host'), {
-    theme: 'wowdev', automaticLayout: true, fontSize: S.settings.fontSize || 14, fontFamily: 'Consolas, "Courier New", monospace',
+    theme: ({ wow: 'wowwow', dark: 'wowdev', light: 'wowlight', blue: 'wowlight' })[S.settings.theme || 'wow'], automaticLayout: true, fontSize: S.settings.fontSize || 14, fontFamily: 'Consolas, "Courier New", monospace',
     minimap: { enabled: true }, tabSize: 4, insertSpaces: false, model: null, scrollBeyondLastLine: false, fixedOverflowWidgets: true
   });
   S.editor.onDidChangeCursorPosition(e => { $('#st-pos').textContent = 'Ln ' + e.position.lineNumber + ', Col ' + e.position.column; });
@@ -136,6 +138,39 @@ async function reloadOpen() {
   }
   renderTabs();
 }
+async function renderBnet(box) {
+  box.innerHTML = '';
+  box.append(h('div', { class: 'note' }, 'Not required. Signing in lets nvSE read your World of Warcraft characters (name, realm, class, race, level and faction) so Run mode can preview your addon as one of your own characters instead of the test character. nvSE never changes anything on your Battle.net account.'));
+  const acc = await safe(() => wd.bnet.account());
+  if (!acc) {
+    const reg = h('select', {}, [['us', 'Americas'], ['eu', 'Europe'], ['kr', 'Korea'], ['tw', 'Taiwan']].map(([v, l]) => h('option', { value: v }, l)));
+    const st = h('div', { class: 'note' });
+    box.append(h('div', { class: 'f row' }, h('label', {}, 'Region'), reg));
+    box.append(h('div', { class: 'btnrow' }, h('button', { class: 'primary', onclick: async () => {
+      st.textContent = 'Finish signing in on the Battle.net page in your browser…';
+      try { const a = await wd.bnet.signIn(reg.value); toast('Signed in to Battle.net as ' + a.battletag + '.'); renderBnet(box); } catch (e) { st.textContent = e.message; }
+    } }, 'Sign in with Battle.net')), st);
+    return;
+  }
+  box.append(h('div', { class: 'note' }, 'Signed in as ' + acc.battletag + ' (' + acc.region.toUpperCase() + ').'));
+  const cur = S.settings.runPlayer;
+  const sel = h('select', { onchange: e => {
+    const c = acc.characters[+e.target.value];
+    S.settings.runPlayer = c ? { name: c.name, realm: c.realm, class: (c.class || '').replace(/\s/g, '').toUpperCase(), race: c.race, raceFile: (c.race || '').replace(/[\s']/g, ''), level: c.level, faction: c.faction } : null;
+    wd.settings.set({ runPlayer: S.settings.runPlayer });
+    toast(c ? 'Run mode will preview as ' + c.name + '.' : 'Run mode will use the test character.');
+  } }, [h('option', { value: '-1' }, 'Test character'), ...acc.characters.map((c, i) => h('option', { value: String(i), selected: !!cur && cur.name === c.name && cur.realm === c.realm }, c.name + ' - ' + c.realm + ' (' + c.level + ' ' + (c.race || '') + ' ' + (c.class || '') + ')'))]);
+  box.append(h('div', { class: 'f row' }, h('label', {}, 'Run mode character'), sel));
+  box.append(h('div', { class: 'btnrow' },
+    h('button', { onclick: async () => { try { await wd.bnet.refresh(); toast('Characters updated.'); } catch (e) { toast(e.message, true); } renderBnet(box); } }, 'Refresh characters'),
+    h('button', { onclick: async () => { await wd.bnet.signOut(); renderBnet(box); toast('Signed out of Battle.net.'); } }, 'Sign out')));
+}
+function applyTheme(t) {
+  document.body.classList.remove('th-wow', 'th-dark', 'th-light', 'th-blue');
+  document.body.classList.add('th-' + t);
+  const m = { wow: 'wowwow', dark: 'wowdev', light: 'wowlight', blue: 'wowlight' }[t] || 'wowwow';
+  try { monaco.editor.setTheme(m); } catch (e) { void e; }
+}
 async function switchFlavor(product) { if (S.settings.wowRoot && product && product !== S.settings.product) await connect(S.settings.wowRoot, product); }
 async function fillFlavors() {
   const sel = $('#flavorSel'); if (!sel) return;
@@ -164,10 +199,16 @@ function renderSide() {
   if (fn) fn(side);
 }
 
+const wfKey = e => ({ lua: 'lua', xml: 'xml', toc: 'toc', txt: 'txt', md: 'md', json: 'json', ttf: 'font', otf: 'font', ogg: 'sound', mp3: 'sound', wav: 'sound' })[e] || 'txt';
+const wimg = k => '<img src="' + WF[k] + '">';
+function fileKind(n) {
+  if (n.dir) return 'Folder';
+  return ({ lua: 'Lua script', xml: 'XML frame file', toc: 'Addon table of contents', json: 'JSON data', md: 'Markdown text', txt: 'Text file', ttf: 'Font', otf: 'Font', ogg: 'Sound', mp3: 'Sound', wav: 'Sound', blp: 'Texture', tga: 'Texture', png: 'Image', jpg: 'Image' })[ext(n.name)] || 'File';
+}
 function fileIcon(n) {
-  if (n.dir) return h('span', { class: 'ficon dir' }, S.expanded.has(n.path) ? '▾' : '▸');
+  if (n.dir) return h('span', { class: 'ficon dir wi', html: wimg(S.expanded.has(n.path) ? 'diropen' : 'dir') });
   const e = ext(n.name);
-  return h('span', { class: 'ficon ' + (n.kind === 'media' ? 'media' : e) }, n.kind === 'media' ? 'IMG' : e.toUpperCase().slice(0, 3));
+  return h('span', { class: 'ficon wi', html: wimg(n.kind === 'media' ? 'media' : wfKey(e)) });
 }
 
 function renderExplorer(side) {
@@ -180,7 +221,7 @@ function renderExplorer(side) {
   if (!S.tree) { body.append(h('div', { class: 'empty' }, 'Open an addon folder or create a new addon.', h('div', { class: 'btnrow', style: 'justify-content:center' }, h('button', { class: 'primary', onclick: newAddon }, 'New Addon'), h('button', { onclick: openAddon }, 'Open Addon')))); return; }
   const walk = (nodes, depth) => {
     for (const n of nodes) {
-      body.append(h('div', { class: 'row' + (S.active === n.path ? ' sel' : ''), style: 'padding-left:' + (8 + depth * 12) + 'px',
+      body.append(h('div', { class: 'row' + (S.active === n.path ? ' sel' : ''), style: 'padding-left:' + (8 + depth * 12) + 'px', title: n.name + '\n' + n.path, 'data-tt-sub': fileKind(n),
         onclick: () => { if (n.dir) { S.expanded.has(n.path) ? S.expanded.delete(n.path) : S.expanded.add(n.path); renderSide(); } else openFile(n.path); },
         oncontextmenu: e => fileMenu(e, n) },
         fileIcon(n), h('span', { class: 'nm' }, n.name), S.files.get(n.path) && S.files.get(n.path).dirty ? h('span', { class: 'dirty' }, '●') : null));
@@ -352,7 +393,7 @@ function renderTabs() {
     const f = S.files.get(p) || {};
     const e = ext(p);
     t.append(h('div', { class: 'tab' + (p === S.active ? ' on' : '') + (f.dirty ? ' dirty' : ''), title: p, onclick: () => activate(p), onauxclick: ev => { if (ev.button === 1) closeTab(p); } },
-      f.page ? h('span', { class: 'ficon gh', html: f.icon || '' }) : h('span', { class: 'ficon ' + (LANG[e] ? e : 'media') }, LANG[e] ? e.toUpperCase() : 'IMG'), f.page ? f.title : base(p),
+      f.page ? h('span', { class: 'ficon gh', html: f.icon || '' }) : h('span', { class: 'ficon wi', html: wimg(LANG[e] ? wfKey(e) : 'media') }), f.page ? f.title : base(p),
       h('span', { class: 'x', onclick: ev => { ev.stopPropagation(); closeTab(p); } })));
   }
 }
@@ -1235,13 +1276,30 @@ function renderApi(side) {
     for (const it of items) {
       if (s && !it.k.toLowerCase().includes(s)) continue;
       if (++n > 400) break;
-      list.append(h('div', { class: 'row', onclick: e => { list.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); show(it); } }, h('span', { class: 'nm' }, it.k)));
+      list.append(h('div', { class: 'row', title: apiTip(it), 'data-tt-icon': WF[it.kind === 'fn' ? 'lua' : it.kind === 'ev' ? 'toc' : 'json'], 'data-tt-sub': it.kind === 'fn' ? (tab === 'widgets' ? 'Widget method' : 'API function') : it.kind === 'ev' ? 'Event' : 'Enum', 'data-tt-color': it.kind === 'fn' ? 'rare' : it.kind === 'ev' ? 'uncommon' : 'epic', onclick: e => { list.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); show(it); } }, h('span', { class: 'nm' }, it.k)));
     }
   };
   q.oninput = () => { clearTimeout(timer); timer = setTimeout(fill, 150); };
   fill();
 }
 
+function apiTip(it) {
+  const L = [it.k];
+  const t = x => x.name + (x.type ? ' (' + x.type + (x.nilable ? ', optional' : '') + ')' : '');
+  if (it.kind === 'fn') {
+    const f = it.f;
+    if (f.doc) L.push('"' + String(f.doc).replace(/\s+/g, ' ').slice(0, 220) + '"');
+    if (f.args && f.args.length) { L.push('Arguments'); for (const a of f.args) L.push(' - ' + t(a)); }
+    if (f.returns && f.returns.length) { L.push('Returns'); for (const r of f.returns) L.push(' - ' + t(r)); }
+  } else if (it.kind === 'ev') {
+    if (it.e.doc) L.push('"' + String(it.e.doc).replace(/\s+/g, ' ').slice(0, 220) + '"');
+    if (it.e.payload && it.e.payload.length) { L.push('Payload'); for (const p of it.e.payload) L.push(' - ' + t(p)); }
+  } else {
+    L.push(it.e.length + ' values');
+    for (const v of it.e.slice(0, 8)) L.push(' - ' + v.name + ' = ' + v.value);
+  }
+  return L.join('\n');
+}
 function mdToHtml(md) {
   return md.split('```').map((part, i) => i % 2 ? '<pre>' + esc(part.replace(/^lua\n/, '').trim()) + '</pre>' :
     esc(part).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/_(.+?)_/g, '<i>$1</i>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/^- (.*)$/gm, '<li>$1</li>').replace(/\n\n/g, '<br><br>').replace(/\n/g, ' ')).join('');
@@ -1262,6 +1320,15 @@ function renderSettings(side) {
   body.append(h('div', { class: 'pst' }, 'World of Warcraft'));
   body.append(h('div', { class: 'note' }, S.game ? 'Connected to ' + S.game.product + ' (build ' + (S.game.build || '?') + ') at ' + S.game.root : 'Not connected. Textures, templates and the API come from your own game install.'));
   body.append(h('div', { class: 'btnrow' }, h('button', { class: 'primary', onclick: connectWizard }, S.game ? 'Change game…' : 'Connect game…')));
+  body.append(h('div', { class: 'pst' }, 'Battle.net (optional)'));
+  const bn = h('div', {}); body.append(bn); renderBnet(bn);
+  body.append(h('div', { class: 'pst' }, 'Appearance'));
+  const th = h('select', { onchange: e => { S.settings.theme = e.target.value; applyTheme(S.settings.theme); wd.settings.set({ theme: S.settings.theme }); } },
+    [['wow', 'World of Warcraft'], ['dark', 'Dark'], ['light', 'Light'], ['blue', 'Blue']].map(([v, l]) => h('option', { value: v, selected: (S.settings.theme || 'wow') === v }, l)));
+  body.append(h('div', { class: 'f row' }, h('label', {}, 'Color theme'), th));
+  const tt = h('select', { onchange: e => { S.settings.tooltips = e.target.value; setTooltipMode(S.settings.tooltips); wd.settings.set({ tooltips: S.settings.tooltips }); } },
+    [['game', 'Game tooltips'], ['regular', 'Regular tooltips']].map(([v, l]) => h('option', { value: v, selected: (S.settings.tooltips || 'game') === v }, l)));
+  body.append(h('div', { class: 'f row', title: 'Tooltips\nGame tooltips look like World of Warcraft tooltips, with icons and coloured text.\nRegular tooltips use the plain system style.' }, h('label', {}, 'Tooltips'), tt));
   body.append(h('div', { class: 'pst' }, 'Editor'));
   const fs = h('input', { type: 'number', min: '9', max: '30', value: String(S.settings.fontSize || 14), style: 'width:70px', onchange: e => { S.settings.fontSize = +e.target.value; S.editor.updateOptions({ fontSize: S.settings.fontSize }); wd.settings.set({ fontSize: S.settings.fontSize }); } });
   body.append(h('div', { class: 'f row' }, h('label', {}, 'Font size'), fs));
@@ -1410,6 +1477,8 @@ function renderWelcomeOld() {
 
 async function start() {
   S.settings = await safe(() => wd.settings.get()) || {};
+  applyTheme(S.settings.theme || 'wow');
+  initTooltips(S.settings.tooltips || 'game');
   if (wd.update && wd.update.onState) wd.update.onState(st => {
     if (st.status === 'downloading') toast('Downloading update ' + st.version + '...');
     if (st.status !== 'ready' || $('.toast.upd')) return;
@@ -1418,7 +1487,7 @@ async function start() {
   });
   buildShell();
   if (wd.app.onOpenLink) wd.app.onOpenLink(u => openLink(u));
-  const CTX = { S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity, renderTabs, openLink, openGithub, openWeb, ctxMenu, runAddon: () => runAddonTab(CTX) };
+  const CTX = { S, h, $, wd, toast, modal, ask, safe, base, monaco, openProject, openFile, activate, closeTab, saveFile, saveAll, newAddon, openAddon, renderSide, showPanel, refreshTree, newFileIn, newFolderIn, renamePath, deletePath, findToc, offerTocAdd, installAddon, connectWizard, renderWelcome, switchFlavor, lintText, reloadOpen, addActivity, renderTabs, openLink, openGithub, openWeb, ctxMenu, fileKind, runAddon: () => runAddonTab(CTX) };
   initGh(CTX);
   VS = await initVS(CTX);
   VSC.initVSCode(CTX);

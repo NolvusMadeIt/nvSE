@@ -98,6 +98,7 @@ async function finishSignIn() {
 }
 function cancelSignIn() { if (pending) pending.cancelled = true; return true; }
 function signOut() { save(null); return true; }
+function importSession(s) { if (s && s.token && !load()) save(s); }
 
 const repos = () => api('GET', '/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member');
 const createRepo = (name, priv, description) => api('POST', '/user/repos', { name, private: !!priv, description: description || '', auto_init: false });
@@ -166,4 +167,4 @@ async function submitExtension(dir) {
   return { url: pr.html_url, number: pr.number, name: m.name, version: m.version };
 }
 
-module.exports = { checkSubmission, submitExtension,  raw, count, graphql, token, account, api, startSignIn, finishSignIn, cancelSignIn, signOut, repos, createRepo, author };
+module.exports = { importSession, checkSubmission, submitExtension,  raw, count, graphql, token, account, api, startSignIn, finishSignIn, cancelSignIn, signOut, repos, createRepo, author };

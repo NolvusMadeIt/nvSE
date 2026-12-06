@@ -4,14 +4,19 @@ const fs = require('original-fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
-const STUDIO = (() => { if (process.platform !== 'win32') return null; try { if (fs.existsSync('E:\\')) return 'E:\\Nolvus Studio Editor'; } catch (e) { void e; } return null; })();
-const DATA = STUDIO ? path.join(STUDIO, 'Data') : app.getPath('appData');
-if (STUDIO) { const tmp = path.join(STUDIO, 'Temp'); try { fs.mkdirSync(tmp, { recursive: true }); } catch (e) { void e; } process.env.TEMP = tmp; process.env.TMP = tmp; app.setPath('temp', tmp); app.setPath('crashDumps', path.join(DATA, 'Crashpad')); }
-
-{ const o = path.join(app.getPath('appData'), 'VS WoW Developer Launcher'), n = path.join(app.getPath('appData'), 'nvSE Launcher'); try { if (fs.existsSync(o) && !fs.existsSync(n)) fs.renameSync(o, n); } catch {} }
+const gh = require('./gh');
+const report = require('./report');
+const EXE_DIR = path.dirname(process.execPath);
+const ROOT = app.isPackaged ? (path.basename(EXE_DIR).toLowerCase() === 'nvse launcher' ? path.dirname(EXE_DIR) : EXE_DIR) : null;
+const DATA = ROOT ? path.join(ROOT, 'Data') : app.getPath('appData');
+if (ROOT) {
+  const tmp = path.join(ROOT, 'Temp'); try { fs.mkdirSync(tmp, { recursive: true }); } catch (e) { void e; }
+  process.env.TEMP = tmp; process.env.TMP = tmp; app.setPath('temp', tmp); app.setPath('crashDumps', path.join(DATA, 'Crashpad'));
+  for (const n of ['nvSE', 'nvSE Launcher']) { const o = path.join(app.getPath('appData'), n), d = path.join(DATA, n); try { if (fs.existsSync(o) && !fs.existsSync(d)) { fs.cpSync(o, d, { recursive: true }); fs.rmSync(o, { recursive: true, force: true }); } } catch (e) { void e; } }
+}
 app.setPath('userData', path.join(DATA, 'nvSE Launcher'));
-{ const o = path.join(app.getPath('appData'), 'VS WoW Developer'), n = path.join(app.getPath('appData'), 'nvSE'); try { if (fs.existsSync(o) && !fs.existsSync(n)) fs.renameSync(o, n); } catch {} }
-const REPO = 'NolvusMadeIt/nvSE-Installer';
+const REPO = 'NolvusMadeIt/nvSE-Installer'; // launcher only
+const APP_REPO = 'NolvusMadeIt/nvSE'; // app releases and its channel manifest
 const APP_EXE = 'nvSE.exe';
 const EXT_DIR = () => path.join(DATA, 'nvSE', 'extensions');
 const CFG = () => path.join(app.getPath('userData'), 'launcher.json');
@@ -23,7 +28,7 @@ function saveCfg() { fs.mkdirSync(path.dirname(CFG()), { recursive: true }); fs.
 function defaultDir() {
   const sib = path.join(path.dirname(process.execPath), '..', 'nvSE');
   if (app.isPackaged && fs.existsSync(path.join(sib, APP_EXE))) return path.resolve(sib);
-  return STUDIO ? path.join(STUDIO, 'nvSE') : path.join(process.env.LOCALAPPDATA || app.getPath('home'), 'Programs', 'nvSE');
+  return ROOT ? path.join(ROOT, 'nvSE') : path.join(process.env.LOCALAPPDATA || app.getPath('home'), 'Programs', 'nvSE');
 }
 const installDir = () => cfg.installDir || defaultDir();
 function newer(a, b) {
@@ -44,10 +49,10 @@ async function getJson(u) { const r = await fetch(u, { headers: UA }); if (!r.ok
 async function download(url, file, id, label) {
   const r = await fetch(url, { headers: { 'User-Agent': UA['User-Agent'] } });
   if (!r.ok) throw new Error('Download ' + r.status);
-  const total = +r.headers.get('content-length') || 0; let got = 0;
+  const total = +r.headers.get('content-length') || 0; let got = 0; const t0 = Date.now();
   const out = fs.createWriteStream(file);
   const reader = r.body.getReader();
-  for (;;) { const { done, value } = await reader.read(); if (done) break; got += value.length; out.write(Buffer.from(value)); if (total) progress(id, label + ' ' + Math.round(got / 1048576) + ' of ' + Math.round(total / 1048576) + ' MB', got / total); }
+  for (;;) { const { done, value } = await reader.read(); if (done) break; got += value.length; out.write(Buffer.from(value)); if (total) { const sp = got / Math.max(0.2, (Date.now() - t0) / 1000); progress(id, label + ': ' + (got / 1048576).toFixed(1) + ' MB of ' + (total / 1048576).toFixed(1) + ' MB  (' + (sp / 1048576).toFixed(1) + ' MB/sec)', got / total); } }
   await new Promise(res => out.end(res));
 }
 function expand(zip, dest) {
@@ -71,13 +76,17 @@ async function check(force) {
   if (!force && cache.release && Date.now() - cache.checked < 60000) return status();
   const out = { error: null };
   try {
-    const rels = await getJson(`https://api.github.com/repos/${REPO}/releases?per_page=30`);
-    const pub = rels.filter(r => !r.draft && !r.prerelease);
+    const selfRels = (await getJson(`https://api.github.com/repos/${REPO}/releases?per_page=30`)).filter(r => !r.draft && !r.prerelease);
+    const pub = (await getJson(`https://api.github.com/repos/${APP_REPO}/releases?per_page=30`)).filter(r => !r.draft && !r.prerelease);
+    cache.news = pub.slice(0, 12).map(r => ({ title: r.name || r.tag_name, date: r.published_at, body: (r.body || '').slice(0, 600), url: r.html_url }));
     const appRel = pub.find(r => (r.assets || []).some(a => /-win\.zip$/i.test(a.name) && !/launcher/i.test(a.name)));
-    const selfRel = pub.find(r => (r.assets || []).some(a => /launcher.*\.zip$/i.test(a.name)));
-    cache.release = appRel ? { version: String(appRel.tag_name).replace(/^v/i, ''), notes: appRel.body || '', date: appRel.published_at, url: appRel.assets.find(a => /-win\.zip$/i.test(a.name) && !/launcher/i.test(a.name)).browser_download_url, page: appRel.html_url } : null;
+    const selfRel = selfRels.find(r => (r.assets || []).some(a => /launcher.*\.zip$/i.test(a.name)));
+    cache.release = appRel ? { version: String(appRel.tag_name).replace(/^v/i, ''), notes: appRel.body || '', date: appRel.published_at, url: appRel.assets.find(a => /-win\.zip$/i.test(a.name) && !/launcher/i.test(a.name)).browser_download_url, size: appRel.assets.find(a => /-win\.zip$/i.test(a.name) && !/launcher/i.test(a.name)).size, page: appRel.html_url } : null;
+    const appAsset = r => (r.assets || []).find(a => /-win\.zip$/i.test(a.name) && !/launcher/i.test(a.name));
+    cache.releases = pub.filter(appAsset).map(r => ({ version: String(r.tag_name).replace(/^v/i, ''), name: r.name || r.tag_name, date: r.published_at, url: appAsset(r).browser_download_url, size: appAsset(r).size, page: r.html_url, notes: r.body || '' }));
+    if (cache.release) { cache.release.name = appRel.name || appRel.tag_name; }
     cache.self = selfRel ? { version: String(selfRel.tag_name).replace(/^v/i, '').replace(/^launcher-/i, ''), url: selfRel.assets.find(a => /launcher.*\.zip$/i.test(a.name)).browser_download_url } : null;
-    const reg = await fetch(`https://raw.githubusercontent.com/${REPO}/main/registry.json`, { headers: { 'User-Agent': UA['User-Agent'] }, cache: 'no-store' });
+    const reg = await fetch(`https://raw.githubusercontent.com/${APP_REPO}/main/registry.json`, { headers: { 'User-Agent': UA['User-Agent'] }, cache: 'no-store' });
     cache.registry = reg.ok ? (await reg.json()).items || [] : [];
     cache.checked = Date.now();
     cfg.checks = cfg.checks || {}; for (const k of ['app', 'self', ...cache.registry.map(r => r.id)]) cfg.checks[k] = cache.checked; saveCfg();
@@ -89,31 +98,96 @@ function installedExts() {
   try { for (const e of fs.readdirSync(EXT_DIR(), { withFileTypes: true })) { if (!e.isDirectory()) continue; try { const m = JSON.parse(fs.readFileSync(path.join(EXT_DIR(), e.name, 'manifest.json'), 'utf8')); out[m.id || e.name] = { version: m.version, disabled: !!m.disabled, name: m.name, type: m.type, description: m.description, folder: e.name }; } catch (er) { void er; } } } catch (e) { void e; }
   return out;
 }
+function dirSize(d) {
+  let n = 0;
+  try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) n += dirSize(f); else n += fs.statSync(f).size; } } catch (e) { void e; }
+  return n;
+}
+async function modify(sel) {
+  const want = new Set(sel || []), ins = installedExts(), done = [];
+  if (!fs.existsSync(path.join(installDir(), APP_EXE)) || (cache.release && newer(cache.release.version, installedVersion()))) { await installApp(); done.push('nvSE'); }
+  for (const id of Object.keys(ins)) if (!want.has(id)) { removeExt(id); done.push('-' + id); }
+  const list = [...want].filter(id => !ins[id] || (((cache.registry || []).find(r => r.id === id) || {}).version && newer(cache.registry.find(r => r.id === id).version, ins[id].version)));
+  let i = 0;
+  for (const id of list) { i++; progress('modify', 'Installing: package ' + i + ' of ' + list.length, i / list.length); await installExt(id); done.push(id); }
+  progress('modify', '', null);
+  return { ...status(), done };
+}
 function status() {
-  return { installDir: installDir(), installed: installedVersion(), latest: cache.release, registry: cache.registry || [], exts: installedExts(), self: { version: app.getVersion(), latest: cache.self && newer(cache.self.version, app.getVersion()) ? cache.self.version : null }, busy, checked: cache.checked, checks: cfg.checks || {}, autoLaunch: !!cfg.closeOnLaunch };
+  return { installDir: installDir(), installed: installedVersion(), latest: cache.release, registry: cache.registry || [], exts: installedExts(), self: { version: app.getVersion(), latest: cache.self && newer(cache.self.version, app.getVersion()) ? cache.self.version : null }, busy, checked: cache.checked, checks: cfg.checks || {}, autoLaunch: !!cfg.closeOnLaunch, theme: cfg.theme || 'dark', news: cache.news || [], account: gh.account(), dataDir: DATA, size: dirSize(installDir()), releases: cache.releases || [], pending: pendingInfo(), update: updCfg() };
 }
 
-async function installApp() {
+const updCfg = () => ({ mode: 'auto', ...(cfg.update || {}) });
+function pendingInfo() { const p = cfg.pending; return p && fs.existsSync(p.file) && (!installedVersion() || newer(p.version, installedVersion())) ? { version: p.version } : null; }
+function releaseFor(v) { return v ? (cache.releases || []).find(r => r.version === v) : cache.release; }
+async function downloadUpdate() {
+  if (busy) throw new Error('Already working on ' + busy + '.');
+  await check(true);
+  if (!cache.release) throw new Error('No release found.');
+  const dir = path.join(DATA, 'Downloads'); fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'nvSE-' + cache.release.version + '-win.zip');
+  busy = 'app';
+  try {
+    if (!(cfg.pending && cfg.pending.file === file && fs.existsSync(file))) await download(cache.release.url, file, 'app', 'Downloading');
+    for (const f of fs.readdirSync(dir)) if (f !== path.basename(file) && /^nvSE-.*-win\.zip$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
+    cfg.pending = { version: cache.release.version, file }; saveCfg();
+    progress('app', '', null);
+  } finally { busy = null; }
+  return status();
+}
+async function installApp(version) {
   if (busy) throw new Error('Already working on ' + busy + '.');
   if (!cache.release) await check(true);
-  if (!cache.release) throw new Error('No release found.');
+  const rel = releaseFor(typeof version === 'string' ? version : null);
+  if (!rel) throw new Error(version ? 'nvSE ' + version + ' was not found.' : 'No release found.');
   if (await appRunning()) throw new Error('Close nvSE first, then try again.');
   busy = 'app';
   try {
     const tmp = path.join(os.tmpdir(), 'vswd-launcher'); fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
-    const zip = path.join(tmp, 'app.zip');
-    await download(cache.release.url, zip, 'app', 'Downloading');
+    let zip = path.join(tmp, 'app.zip');
+    if (cfg.pending && cfg.pending.version === rel.version && fs.existsSync(cfg.pending.file)) zip = cfg.pending.file;
+    else await download(rel.url, zip, 'app', 'Downloading');
     progress('app', 'Extracting', 1);
     await expand(zip, path.join(tmp, 'files'));
     if (!fs.existsSync(path.join(tmp, 'files', APP_EXE))) throw new Error('The package is missing ' + APP_EXE + '.');
     progress('app', 'Installing', 1);
+    const prev = installedVersion();
+    if (prev && newer(prev, rel.version)) for (const e of fs.readdirSync(installDir())) if (e !== 'nvse-data.json') fs.rmSync(path.join(installDir(), e), { recursive: true, force: true });
     copyDir(path.join(tmp, 'files'), installDir());
-    fs.writeFileSync(path.join(installDir(), 'version.json'), JSON.stringify({ version: cache.release.version }));
+    fs.writeFileSync(path.join(installDir(), 'version.json'), JSON.stringify({ version: rel.version }));
+    fs.writeFileSync(path.join(installDir(), 'nvse-data.json'), JSON.stringify({ dataDir: DATA }));
+    if (cfg.pending && cfg.pending.version === rel.version) { fs.rmSync(cfg.pending.file, { force: true }); delete cfg.pending; saveCfg(); }
     fs.rmSync(tmp, { recursive: true, force: true });
     progress('app', '', null);
     return status();
   } finally { busy = null; }
 }
+async function rollback() {
+  if (!cache.releases) await check(true);
+  const cur = installedVersion(); if (!cur) throw new Error('nvSE is not installed.');
+  const prev = (cache.releases || []).filter(r => newer(cur, r.version)).sort((a, b) => newer(a.version, b.version) ? -1 : 1)[0];
+  if (!prev) throw new Error('There is no earlier version to roll back to.');
+  cfg.update = { ...updCfg(), skip: cache.release && cache.release.version }; saveCfg();
+  return installApp(prev.version);
+}
+async function exportConfig() {
+  const r = await dialog.showSaveDialog(win, { title: 'Export configuration', defaultPath: path.join(app.getPath('documents'), 'nvSE.nvseconfig'), filters: [{ name: 'nvSE configuration', extensions: ['nvseconfig'] }] });
+  if (r.canceled) return false;
+  const ins = installedExts();
+  fs.writeFileSync(r.filePath, JSON.stringify({ product: 'nvSE', version: installedVersion(), extensions: Object.keys(ins), disabled: Object.keys(ins).filter(k => ins[k].disabled), closeOnLaunch: !!cfg.closeOnLaunch, update: updCfg() }, null, 2));
+  return r.filePath;
+}
+async function importConfig() {
+  const r = await dialog.showOpenDialog(win, { title: 'Import configuration', properties: ['openFile'], filters: [{ name: 'nvSE configuration', extensions: ['nvseconfig', 'json'] }] });
+  if (r.canceled) return null;
+  let c; try { c = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')); } catch (e) { throw new Error('That file is not an nvSE configuration.'); }
+  if (c.product !== 'nvSE' || !Array.isArray(c.extensions)) throw new Error('That file is not an nvSE configuration.');
+  if ('closeOnLaunch' in c) cfg.closeOnLaunch = !!c.closeOnLaunch;
+  if (c.update && c.update.mode) cfg.update = { mode: c.update.mode };
+  saveCfg();
+  return { sel: c.extensions, disabled: c.disabled || [] };
+}
+function setUpdate(u) { cfg.update = { ...updCfg(), ...u }; saveCfg(); return status(); }
 async function uninstallApp() {
   if (await appRunning()) throw new Error('Close nvSE first.');
   fs.rmSync(installDir(), { recursive: true, force: true });
@@ -124,7 +198,9 @@ function launchToken() {
   const f = path.join(DATA, 'nvSE', 'launch.token');
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, JSON.stringify({ t, at: Date.now() }));
-  return { ...process.env, NVSE_LAUNCH_TOKEN: t };
+  const env = { ...process.env, NVSE_LAUNCH_TOKEN: t, NVSE_DATA_DIR: DATA };
+  const gs = gh.session(); if (gs) env.NVSE_GH_SESSION = Buffer.from(JSON.stringify(gs)).toString('base64');
+  return env;
 }
 function launch() {
   const exe = path.join(installDir(), APP_EXE);
@@ -177,7 +253,7 @@ async function selfUpdate() {
 async function checkItem(id) {
   if (id === 'app' || id === 'self') { cache.checked = 0; await check(true); }
   else {
-    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/main/registry.json`, { headers: { 'User-Agent': UA['User-Agent'] }, cache: 'no-store' });
+    const r = await fetch(`https://raw.githubusercontent.com/${APP_REPO}/main/registry.json`, { headers: { 'User-Agent': UA['User-Agent'] }, cache: 'no-store' });
     if (!r.ok) throw new Error('GitHub ' + r.status);
     const items = (await r.json()).items || [];
     const it = items.find(x => x.id === id), i = (cache.registry || []).findIndex(x => x.id === id);
@@ -191,7 +267,11 @@ async function updateAll() {
   const ins = installedExts(), done = [];
   for (const r of cache.registry || []) if (ins[r.id] && newer(r.version, ins[r.id].version)) { await installExt(r.id); done.push(r.name || r.id); }
   const v = installedVersion();
-  if (v && cache.release && newer(cache.release.version, v) && !(await appRunning())) { await installApp(); done.push('nvSE'); }
+  const u = updCfg();
+  if (v && cache.release && newer(cache.release.version, v) && u.skip !== cache.release.version) {
+    if (u.mode === 'auto' && !(await appRunning())) { await installApp(); done.push('nvSE'); }
+    else if (u.mode === 'download' && !pendingInfo()) { await downloadUpdate(); }
+  }
   return { ...status(), updated: done };
 }
 function submit() {
@@ -202,12 +282,20 @@ function submit() {
 }
 
 const handlers = {
-  status: () => status(), check: () => check(true), installApp, uninstallApp, launch, installExt, removeExt, toggleExt, selfUpdate, checkItem, updateAll, submit,
-  repair: () => installApp(),
+  status: () => status(), check: () => check(true), installApp, uninstallApp, launch, installExt, removeExt, toggleExt, selfUpdate, checkItem, updateAll, submit, modify,
+  signIn: () => gh.startSignIn(), signInWait: () => gh.finishSignIn(), signInCancel: () => gh.cancelSignIn(), signOut: () => { gh.signOut(); return status(); },
+  repair: () => installApp(installedVersion()), downloadUpdate, rollback, exportConfig, importConfig, setUpdate,
+  releaseNotes: () => { const r = cache.release; if (r && r.page) shell.openExternal(r.page); return true; },
   pickDir: async () => { const r = await dialog.showOpenDialog(win, { title: 'Install location', properties: ['openDirectory', 'createDirectory'], defaultPath: installDir() }); if (r.canceled) return status(); cfg.installDir = path.join(r.filePaths[0], path.basename(r.filePaths[0]).toLowerCase() === 'nvse' ? '' : 'nvSE'); saveCfg(); return status(); },
   openDir: () => shell.openPath(fs.existsSync(installDir()) ? installDir() : path.dirname(installDir())),
+  openData: () => { fs.mkdirSync(DATA, { recursive: true }); return shell.openPath(DATA); },
   openExtDir: () => { fs.mkdirSync(EXT_DIR(), { recursive: true }); return shell.openPath(EXT_DIR()); },
   openUrl: u => /^https:\/\//.test(u) && shell.openExternal(u),
+  rpSearch: (t, k) => report.search(t, k), rpVote: (repo, n) => report.vote(repo, n), rpFiles: () => report.pickFiles(win),
+  rpShot: async () => (await win.webContents.capturePage()).toDataURL(),
+  rpLogs: () => report.systemLogs(DATA, status()).map(f => ({ name: f.name, size: Buffer.byteLength(f.text) })),
+  rpSubmit: r => report.submit(r, DATA, status()),
+  setTheme: v => { cfg.theme = v === 'light' ? 'light' : 'dark'; saveCfg(); return status(); },
   setCloseOnLaunch: v => { cfg.closeOnLaunch = !!v; saveCfg(); return status(); },
   winCtl: a => { if (a === 'min') win.minimize(); else if (a === 'close') win.close(); }
 };
@@ -218,7 +306,7 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     loadCfg();
-    win = new BrowserWindow({ width: 1040, height: 680, minWidth: 820, minHeight: 520, frame: false, backgroundColor: '#1f1f1f', title: 'nvSE Launcher', show: !process.env.VSWD_HIDDEN, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false } });
+    win = new BrowserWindow({ width: 1180, height: 760, minWidth: 940, minHeight: 600, frame: false, backgroundColor: '#0b0906', title: 'nvSE Launcher', show: !process.env.VSWD_HIDDEN, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false } });
     win.setMenu(null);
     win.loadFile(path.join(__dirname, 'index.html'));
     const tick = async () => { const s = await check(true); send('state', s); };

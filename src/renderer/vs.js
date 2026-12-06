@@ -1,3 +1,4 @@
+import { WI } from './wowicons.js';
 let X;
 const I = {
   back: '<path d="M15 6l-6 6 6 6"/>', fwd: '<path d="M9 6l6 6-6 6"/>',
@@ -18,7 +19,7 @@ const I = {
   more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>', ext: '<path d="M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4z"/><path d="M16.5 3v7M13 6.5h7"/>',
   person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>', github: '<path d="M12 2a10 10 0 00-3 19.5c.5 0 .7-.2.7-.5v-2c-3 .7-3.5-1.3-3.5-1.3-.5-1.2-1.2-1.5-1.2-1.5-1-.7 0-.7 0-.7 1 0 1.6 1.1 1.6 1.1 1 1.6 2.5 1.1 3.1.9 0-.7.4-1.1.7-1.4-2.4-.3-4.9-1.2-4.9-5.3 0-1.2.4-2.1 1.1-2.9-.1-.3-.5-1.4.1-2.8 0 0 .9-.3 2.9 1.1a10 10 0 015.3 0c2-1.4 2.9-1.1 2.9-1.1.6 1.4.2 2.5.1 2.8.7.8 1.1 1.7 1.1 2.9 0 4.1-2.5 5-4.9 5.3.4.3.7 1 .7 2v3c0 .3.2.6.7.5A10 10 0 0012 2z"/>'
 };
-const ic = (n, cls) => X.h('span', { class: 'vi' + (cls ? ' ' + cls : ''), html: '<svg viewBox="0 0 24 24">' + (I[n] || '') + '</svg>' });
+const ic = (n, cls) => X.h('span', { class: 'vi' + (cls ? ' ' + cls : '') + (WI[n] ? ' wi' : ''), html: WI[n] ? '<img src="' + WI[n] + '">' : '<svg viewBox="0 0 24 24">' + (I[n] || '') + '</svg>' });
 export { I as VSICONS };
 
 export const CMD = new Map();

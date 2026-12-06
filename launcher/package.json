@@ -1,12 +1,12 @@
 {
   "name": "nvse-launcher",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Nolvus Visual Studio Editor Launcher",
   "main": "src/main.js",
   "author": "NolvusMadeIt",
   "productName": "nvSE Launcher",
   "scripts": {
-    "dist": "electron-builder --win zip --x64"
+    "dist": "electron-builder --win nsis zip --x64"
   },
   "build": {
     "appId": "com.nolvus.nvse.launcher",
@@ -23,19 +23,44 @@
       "icon": "../assets/icon.png",
       "target": [
         {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
           "target": "zip",
           "arch": [
             "x64"
           ]
         }
       ],
-      "artifactName": "nvSE-Launcher-${version}-win.zip",
+      "artifactName": "nvSE-Launcher-${version}-win.${ext}",
       "signAndEditExecutable": false
     },
-    "afterPack": "../scripts/seticon.cjs"
+    "afterPack": "../scripts/seticon.cjs",
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "nvSE Launcher",
+      "uninstallDisplayName": "nvSE Launcher",
+      "artifactName": "nvSE-Launcher-Setup-${version}.exe",
+      "installerIcon": "../assets/icon.ico",
+      "uninstallerIcon": "../assets/icon.ico",
+      "include": "build/installer.nsh",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
   },
   "devDependencies": {
     "electron": "33.4.11",
     "electron-builder": "25.1.8"
+  },
+  "dependencies": {
+    "isomorphic-git": "^1.45.1"
   }
 }

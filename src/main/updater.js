@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 
-const REPO = 'NolvusMadeIt/nvSE-Installer';
+const REPO = 'NolvusMadeIt/nvSE';
 const state = { status: 'idle', version: null, dir: null, error: null, applied: false };
 let notify = () => {};
 

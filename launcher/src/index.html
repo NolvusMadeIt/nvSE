@@ -1,20 +1,24 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://raw.githubusercontent.com; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://raw.githubusercontent.com https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'">
 <title>nvSE Launcher</title><link rel="stylesheet" href="launcher.css"></head>
 <body>
-<div id="title"><img src="icon.png" class="ti"><span>nvSE Launcher</span><div class="drag"></div><button id="selfupd" class="selfupd hidden"></button><button class="wc" data-w="min">&#xE921;</button><button class="wc x" data-w="close">&#xE8BB;</button></div>
+<div id="title"><img src="icon.png" class="ti"><span class="tn">nvSE Launcher</span><div class="drag"></div><button id="selfupd" class="b hidden"></button><button id="fbk" class="ti-b" data-a="fbk" title="Provide feedback"><img src="wow/icons/feedback.png"></button><button id="thm" class="ti-b" data-a="thm"><img src="wow/icons/sun.png"></button><div id="acct"></div><button class="wc mn" data-w="min"></button><button class="wc x" data-w="close"></button></div>
 <div id="main">
   <div id="left">
-    <div id="tabs"><button class="tab on" data-t="installed">Installed</button><button class="tab" data-t="available">Available</button><button class="tab" data-t="ext">Marketplace</button></div>
+    <div id="tabs"><button class="tab on" data-t="installed">Installed</button><button class="tab" data-t="available">Available</button></div>
     <div id="body"></div>
   </div>
-  <div id="right">
-    <div class="rh">Release notes</div>
-    <div id="notes"></div>
-    <div class="rf"><label><input type="checkbox" id="closeon"> Close the launcher when the app opens</label><div id="chk"></div></div>
+  <div id="right" class="frame">
+    <div class="rh">News</div>
+    <div id="news"></div>
+    <div class="rf"><label class="cb"><input type="checkbox" id="closeon"><i></i>Close the launcher when nvSE opens</label><div id="chk"></div></div>
   </div>
 </div>
+<div id="modify" class="hidden"></div>
+<div id="report" class="hidden"></div>
+<div id="modal" class="hidden"></div>
 <div id="toast" class="hidden"></div>
 <script src="launcher.js"></script>
+<script src="report.ui.js"></script>
 </body></html>
