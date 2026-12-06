@@ -30,7 +30,7 @@ function runCmd(id) { const c = CMD.get(id); if (!c) return; if (c.when && !c.wh
 const MENUS = [
   ['File', ['file.newAddon', 'file.openAddon', 'git.clone', 'file.close', '-', ['Add', ['proj.newItem', 'proj.existingItem', 'proj.newFolder']], '-', 'file.save', 'file.saveAll', '-', 'acct.settings', 'recent', '-', 'file.exit']],
   ['Edit', ['edit.undo', 'edit.redo', '-', 'edit.cut', 'edit.copy', 'edit.paste', '-', 'edit.find', 'edit.replace', 'edit.findFiles', 'edit.goto', '-', 'edit.format', 'edit.comment']],
-  ['View', ['view.explorer', 'view.gitChanges', 'view.gitRepo', 'view.toolbox', 'view.textures', 'view.api', 'view.props', '-', 'view.code', 'view.design', 'view.split']],
+  ['View', ['view.explorer', 'view.gitChanges', 'view.gitRepo', 'view.toolbox', 'view.textures', 'view.api', 'view.props', '-', 'view.code', 'view.design']],
   ['Git', ['git.clone', 'git.create', '-', 'git.commit', 'git.fetch', 'git.pull', 'git.push', 'git.sync', '-', 'git.newBranch', 'git.branches', 'git.history', '-', 'git.openGithub', 'git.settings']],
   ['Project', ['proj.newItem', 'proj.existingItem', 'proj.newFolder', '-', 'proj.reveal', 'proj.terminal', '-', 'proj.props']],
   ['Build', ['build.install', 'build.check']],
@@ -190,8 +190,9 @@ function registerCommands() {
   cmd('view.toolbox', 'Toolbox', () => X.showPanel('tools', true), 'Ctrl+Alt+X');
   cmd('view.textures', 'Textures and Atlases', () => X.showPanel('tex', true));
   cmd('view.api', 'WoW API Browser', () => X.showPanel('api', true));
-  cmd('view.props', 'Properties Window', () => { const f = S.files.get(S.active); if (f && /\.xml$/i.test(S.active) && f.view === 'code') { f.view = 'split'; X.activate(S.active); } }, 'F4', hasFile);
-  for (const v of ['code', 'design', 'split']) cmd('view.' + v, v === 'code' ? 'Code' : v === 'design' ? 'Designer' : 'Split View', () => { const f = S.files.get(S.active); if (f && /\.xml$/i.test(S.active)) { f.view = v; X.activate(S.active); } }, v === 'code' ? 'F7' : v === 'design' ? 'Shift+F7' : '', () => /\.xml$/i.test(S.active || ''));
+  cmd('view.props', 'Properties Window', () => X.openDesigner(/\.xml$/i.test(S.active || '') ? S.active : undefined), 'F4', () => !!S.project);
+  cmd('view.design', 'Designer', () => X.openDesigner(/\.xml$/i.test(S.active || '') ? S.active : undefined), 'Shift+F7', () => !!S.project);
+  cmd('view.code', 'Code', () => { const t = X.designTarget(); if (t) X.openFile(t); }, 'F7', () => !!X.designTarget());
   cmd('git.clone', 'Clone Repository…', () => cloneDialog());
   cmd('git.create', 'Create Git Repository…', () => createRepoDialog(), '', () => hasProj() && !(S.git && S.git.repo));
   cmd('git.commit', 'Commit or Stash…', () => X.showPanel('git', true), 'Ctrl+0, Ctrl+G', () => !!(S.git && S.git.repo));
@@ -337,7 +338,7 @@ function seMenu(e, n, isRoot) {
   let items;
   if (isRoot) items = [['Add', add], '-', ...gitItems, ...(gitItems.length ? ['-'] : []), ['Install to WoW', () => runCmd('build.install')], '-', ['Open Folder in File Explorer', () => wd.project.reveal(S.project)], ['Open in Terminal', () => wd.project.openTerminal(S.project)], '-', ['Copy Full Path', () => wd.project.copyPath(S.project)], ['Properties', () => runCmd('proj.props')]];
   else if (n.dir) items = [['Add', add], '-', ...gitItems, ...(gitItems.length ? ['-'] : []), ['Rename', () => X.renamePath(n), 'F2'], ['Delete', () => X.deletePath(n), 'Del'], '-', ['Copy Full Path', () => wd.project.copyPath(n.path)], ['Open Folder in File Explorer', () => wd.project.reveal(n.path)], ['Open in Terminal', () => wd.project.openTerminal(n.path)]];
-  else items = [['Open', () => X.openFile(n.path)], ...(/\.xml$/i.test(n.name) ? [['View Designer', () => X.openFile(n.path, { view: 'design' }), 'Shift+F7'], ['View Code', () => X.openFile(n.path, { view: 'code' }), 'F7']] : []), '-', ...gitItems, ...(gitItems.length ? ['-'] : []), ['Rename', () => X.renamePath(n), 'F2'], ['Delete', () => X.deletePath(n), 'Del'], '-', ['Copy Full Path', () => wd.project.copyPath(n.path)], ['Open Containing Folder', () => wd.project.reveal(n.path)]];
+  else items = [['Open', () => X.openFile(n.path)], ...(/\.xml$/i.test(n.name) ? [['View Designer', () => X.openDesigner(n.path), 'Shift+F7'], ['View Code', () => X.openFile(n.path), 'F7']] : []), '-', ...gitItems, ...(gitItems.length ? ['-'] : []), ['Rename', () => X.renamePath(n), 'F2'], ['Delete', () => X.deletePath(n), 'Del'], '-', ['Copy Full Path', () => wd.project.copyPath(n.path)], ['Open Containing Folder', () => wd.project.reveal(n.path)]];
   ctx(e, items);
 }
 

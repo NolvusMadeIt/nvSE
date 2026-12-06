@@ -283,9 +283,9 @@ export function flushSession() {
   const tabs = S.tabs.map(p => {
     const f = S.files.get(p) || {};
     if (f.page) return f.web ? { web: f.url || '', gh: p === 'github://browser' } : null;
+    if (f.designer) return { designer: f.target || '' };
     const t = { p };
     if (f.model && f.dirty) t.text = f.model.getValue();
-    if (f.view) t.view = f.view;
     if (f.model && S.active === p && S.editor.getModel() === f.model) { const pos = S.editor.getPosition(); if (pos) t.pos = [pos.lineNumber, pos.column]; }
     else if (f.pos) t.pos = f.pos;
     return t;
@@ -305,6 +305,7 @@ export async function restoreSession() {
     if (ss.project && await X.safe(() => X.wd.project.exists(ss.project))) await X.openProject(ss.project, { restore: true });
     S.seOpen = new Set(ss.seOpen || []);
     for (const t of ss.tabs || []) {
+      if (t.designer != null) { await X.openDesigner(t.designer || undefined); continue; }
       if (t.web != null) { if (t.gh) X.openGithub(t.web || undefined); else if (t.web) X.openWeb(t.web); continue; }
       const exists = await X.wd.project.exists(t.p).catch(() => false);
       if (!exists && t.text == null) continue;

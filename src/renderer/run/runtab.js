@@ -6,7 +6,7 @@ import { GAMES, tocTargets, pickGame, gameOfProduct } from './flavor.js';
 let uiFilesCache = null;
 let spellCache = null;
 
-export async function runAddon(X) {
+export async function runAddon(X, opts = {}) {
   const { S, wd, toast, base } = X;
   if (!S.project) return toast('Open an addon folder first, then run it.', true);
   if (!S.data || !S.api) return toast('Connect your game in Settings first. Run mode uses your game\'s own art and API.', true);
@@ -54,7 +54,7 @@ export async function runAddon(X) {
   if (!spellCache) spellCache = await wd.wow.spells().catch(() => null);
   if (RunView.worldShot === undefined) { RunView.worldShot = null; const u = await wd.wow.worldShot().catch(() => null); if (u) { const im = new Image(); im.src = u; RunView.worldShot = im; } }
   const svKey = 'wd.run.sv.' + root.toLowerCase();
-  let f = S.files.get(key);
+  let f = opts.host ? { host: opts.host } : S.files.get(key);
   if (!f) {
     const host = document.createElement('div');
     f = { page: true, host, title: 'Run: ' + name, icon: '<span class="codicon codicon-play"></span>' };
@@ -81,9 +81,11 @@ export async function runAddon(X) {
     onWarn: s => runLog('[note] ' + s),
     onError: p => { runLog('[error] ' + (p.file ? p.file + (p.line ? ':' + p.line : '') + ' ' : '') + p.msg); runProblem(p); }
   });
+  runLog('Running ' + name + '…');
+  if (opts.host) { await f.view.start(); return f.view; }
   f.onClose = () => { if (f.view) f.view.dispose(); f.view = null; };
   if (!S.tabs.includes(key)) S.tabs.push(key);
   X.activate(key);
-  runLog('Running ' + name + '…');
   await f.view.start();
+  return f.view;
 }
