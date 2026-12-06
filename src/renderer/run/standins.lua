@@ -77,6 +77,7 @@ UnitIsUnit = (function(o) return function(a, b) if isTarget(a) and isTarget(b) t
 def('UnitXP', function(u) return 0 end)
 def('UnitXPMax', function(u) return 52300 end)
 def('GetXPExhaustion', function() return nil end)
+def('PetCanBeRenamed', function() return false end)
 def('IsXPUserDisabled', function() return false end)
 def('UnitHealthPercent', function(u, usePredicted, curve) local m = UnitHealthMax(u) if m == 0 then return 0 end local p = UnitHealth(u) / m if curve and curve.Evaluate then return curve:Evaluate(p) end return p * 100 end)
 def('UnitPowerPercent', function(u, pt, usePredicted, curve) local m = UnitPowerMax(u, pt) if m == 0 then return 0 end local p = UnitPower(u, pt) / m if curve and curve.Evaluate then return curve:Evaluate(p) end return p * 100 end)

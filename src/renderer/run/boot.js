@@ -431,8 +431,31 @@ P.buildLazy = function (files) {
   const rank = p => (/\/(classic|vanilla|wrath|cata|mists|tbc|bcc|era)\b|_(classic|vanilla|wrath|cata|mists|tbc|bcc|era)\.lua$/i.test(p) ? 1 : 0);
   const lod = new Set();
   for (const f of files || []) if (f && f.text && /\.toc$/.test(f.path) && (/^##\s*LoadOnDemand\s*:\s*1/mi.test(f.text) || /^##\s*OnlyBetaAndPTR\s*:\s*1/mi.test(f.text))) lod.add(f.path.split('/').slice(0, 3).join('/'));
+  const gt = this.isForever() ? 'camelot' : 'mainline';
+  const boot = new Map();
   for (const f of files || []) {
-    if (!f || !f.text || !/\.lua$/.test(f.path) || lod.has(f.path.split('/').slice(0, 3).join('/'))) continue;
+    if (!f || !f.text || !/\.toc$/.test(f.path)) continue;
+    const ad = f.path.split('/').slice(0, 3).join('/');
+    if (!lod.has(ad)) continue;
+    for (const ln of f.text.split(/\r?\n/)) {
+      if (!/\[Bootstrap\]/i.test(ln)) continue;
+      const al = /\[AllowLoadGameType\s+([^\]]+)\]/i.exec(ln), ex = /\[ExcludeLoadGameType\s+([^\]]+)\]/i.exec(ln);
+      if (al && !al[1].toLowerCase().split(/[\s,]+/).includes(gt)) continue;
+      if (ex && ex[1].toLowerCase().split(/[\s,]+/).includes(gt)) continue;
+      const file = ln.replace(/\[[^\]]*\]\s*$/g, '').replace(/\s+\[[^\]]*\]/g, '').trim().replace(/\\/g, '/').toLowerCase();
+      if (!file || !/\.lua$/.test(file)) continue;
+      if (!boot.has(ad)) boot.set(ad, []);
+      boot.get(ad).push(file);
+    }
+  }
+  const isBoot = p => {
+    const ad = p.split('/').slice(0, 3).join('/'), list = boot.get(ad);
+    if (!list) return false;
+    const rel = p.slice(ad.length + 1);
+    return list.some(b => { if (!b.includes('[')) return rel === b; const re = new RegExp('^' + b.replace(/[.]/g, '\\.').replace(/\[family\]/g, 'mainline').replace(/\[game\]/g, gt) + '$'); return re.test(rel); });
+  };
+  for (const f of files || []) {
+    if (!f || !f.text || !/\.lua$/.test(f.path) || (lod.has(f.path.split('/').slice(0, 3).join('/')) && !isBoot(f.path))) continue;
     text.set(f.path, f.text);
     for (const m of f.text.matchAll(/^(?:function\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*[:(]|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*=[^=])/gm)) {
       const k = m[1] || m[2];
@@ -443,6 +466,7 @@ P.buildLazy = function (files) {
   }
   for (const a of idx.values()) a.sort((x, y) => rank(x) - rank(y) || x.length - y.length);
   this.lazyIdx = idx; this.lazyText = text; this.lazyDone = new Set();
+  this.bootPaths = [...text.keys()].filter(p => isBoot(p));
 };
 
 P.lazyLoad = function (k) {
@@ -495,6 +519,14 @@ P.start = async function ({ tocText, read, readDep, blizz, blizzLazy, saved }) {
   this.runChunk(STANDINS, '=standins', [], true);
   { const nsf = NSFUNCS[this.wlProd()]; if (nsf) { const lst = Object.entries(nsf).filter(([n]) => /^(C_\w+|Kiosk)$/.test(n)); this.runChunk('local NSF = {' + lst.map(([n, fs]) => n + '={' + fs.map(f => JSON.stringify(f)).join(',') + '}').join(',') + '}\nWD_nsFinalize(NSF)', '=namespaces', [], true); } }
   this.makeUIParent();
+  for (const p of this.bootPaths || []) {
+    if (this.lazyDone.has(p)) continue;
+    this.lazyDone.add(p);
+    const dir = p.split('/')[2];
+    this.lazyNS = this.lazyNS || new Map();
+    if (!this.lazyNS.has(dir)) { lua.lua_newtable(L); this.lazyNS.set(dir, { _ref: lauxlib.luaL_ref(L, lua.LUA_REGISTRYINDEX) }); }
+    this.runChunk(this.lazyText.get(p), '@' + p.replace(/^interface\/addons\//, ''), [dir, this.lazyNS.get(dir)], true);
+  }
   const { toc, files } = this.parseToc(tocText);
   this.toc = toc;
   this.interface = parseInt((toc.interface || '').split(',')[0], 10) || 0;
