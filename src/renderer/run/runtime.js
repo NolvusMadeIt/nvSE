@@ -207,7 +207,7 @@ export class Runtime {
     const L = this.L;
     const top = lua.lua_gettop(L);
     lua.lua_getglobal(L, to_luastring(name));
-    for (const a of args) { if (process.env.WD_DBG && a && typeof a === 'object' && a._ref == null) console.error('DBG callLua', name, args.map(q => q && typeof q === 'object' ? 'OBJ:' + q.kind + ':' + q.id : String(q)).join(' '), a.kind, a.id, Object.keys(a).slice(0,15).join(',')); this.push(a); }
+    for (const a of args) { if (typeof process !== 'undefined' && process.env && process.env.WD_DBG && a && typeof a === 'object' && a._ref == null) console.error('DBG callLua', name, args.map(q => q && typeof q === 'object' ? 'OBJ:' + q.kind + ':' + q.id : String(q)).join(' '), a.kind, a.id, Object.keys(a).slice(0,15).join(',')); this.push(a); }
     const st = lua.lua_pcall(L, args.length, lua.LUA_MULTRET, 0);
     const n = lua.lua_gettop(L) - top;
     const out = [];

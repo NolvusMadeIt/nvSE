@@ -347,7 +347,7 @@ P.fillSimpleHtml = function (r) {
   for (const t of this.htmlBlocks(html)) { const fs = this.textureFor(r, 'ARTWORK', null, 0, 'FontString'); fs.text = t; }
 };
 P.loadFile = async function (rel, read, alt) {
-  if (typeof process !== 'undefined' && process.env.WD_TRACE) console.error('LOAD', rel);
+  if (typeof process !== 'undefined' && process.env && process.env.WD_TRACE) console.error('LOAD', rel);
   rel = rel.replace(/\\/g, '/').replace(/^\.\//, '');
   const segs = [];
   for (const q of rel.split('/')) { if (q === '' || q === '.') continue; if (q === '..') { if (segs.length && segs[segs.length - 1] !== '..') segs.pop(); else segs.push('..'); } else segs.push(q); }
