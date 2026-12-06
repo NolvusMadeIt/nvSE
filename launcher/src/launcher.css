@@ -6,7 +6,7 @@ body::before { content: ''; position: fixed; inset: 0; background: radial-gradie
 a { color: #ffd100; text-decoration: none; } a:hover { color: #fff; }
 .frame { border: 9px solid transparent; border-image: url(wow/frame-dialog.png) 32 / 22px stretch; padding: 13px; background: url(wow/dialog-bg-dark.png) repeat; background-clip: padding-box; }
 .gold { border: 7px solid transparent; border-image: url(wow/frame-gold.png) 32 / 18px stretch; background-clip: padding-box; }
-.parch { background: url(wow/parchment.png) center/cover; color: #2b1a08; }
+.parch { background: url(wow/parchment-light.png) center/cover; color: #2b1a08; }
 h1, h2, .rh, .mt { font-family: 'Segoe UI', sans-serif; color: #ffd100; text-shadow: 0 1px 2px #000; font-weight: normal; }
 
 #title { position: relative; z-index: 2; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 12px; background: linear-gradient(#2a1d0f, #120c06); border-bottom: 2px solid #6b4f1d; box-shadow: 0 2px 8px #000; -webkit-app-region: drag; }
@@ -37,7 +37,7 @@ h1, h2, .rh, .mt { font-family: 'Segoe UI', sans-serif; color: #ffd100; text-sha
 .tab:hover { color: #fff; }
 #body { flex: 1; overflow: auto; padding: 4px 2px 10px; }
 .card { display: flex; gap: 16px; margin-bottom: 12px; padding: 0; }
-.card .in { flex: 1; display: flex; gap: 16px; padding: 14px 16px; background: url(wow/parchment.png) center/cover; color: #2b1a08; min-height: 120px; }
+.card .in { flex: 1; display: flex; gap: 16px; padding: 14px 16px; background: url(wow/parchment-light.png) center/cover; color: #2b1a08; min-height: 120px; }
 .card img.ai { width: 56px; height: 56px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
 .ci { flex: 1; min-width: 0; }
 .cn { font-family: 'Segoe UI', sans-serif; font-size: 22px; color: #3c1e00; }
