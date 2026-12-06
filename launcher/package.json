@@ -1,6 +1,6 @@
 {
   "name": "nvse-launcher",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Nolvus Visual Studio Editor Launcher",
   "main": "src/main.js",
   "author": "NolvusMadeIt",

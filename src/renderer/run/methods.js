@@ -145,7 +145,7 @@ export function makeMethods(rt) {
   def('F', 'IsClampedToScreen', r => !!r.clamped);
   def('F', 'SetHitRectInsets', (r, l, rr, t, b) => { r.hitInsets = [num(l), num(rr), num(t), num(b)]; [r.hitLeft, r.hitRight, r.hitTop, r.hitBottom] = r.hitInsets; });
   def('F', 'GetHitRectInsets', r => multi(...(r.hitInsets || [0, 0, 0, 0])));
-  def('F', 'SetClampRectInsets SetResizeBounds SetMinResize SetMaxResize SetDontSavePosition SetFlattensRenderLayers SetHyperlinksEnabled SetUsingParentLevel', () => { });
+  def('F', 'SetResizeBounds SetMinResize SetMaxResize SetDontSavePosition SetFlattensRenderLayers SetHyperlinksEnabled SetUsingParentLevel', () => { });
   def('F', 'SetUserPlaced', (r, v) => { r.userPlaced = !!v; });
   def('F', 'IsUserPlaced', r => !!r.userPlaced);
   def('F', 'RegisterForDrag', (r, ...b) => { r.drag = new Set(b.filter(Boolean).map(x => String(x).replace(/Up$|Down$/, ''))); r.mouse = true; });
@@ -384,6 +384,37 @@ export function makeMethods(rt) {
   def('CD', 'GetCooldownTimes', r => multi(...(r.cd || [0, 0]).map(x => x * 1000)));
   def('CD', 'Clear', r => { r.cd = null; });
   def('CD', 'SetDrawEdge SetDrawSwipe SetDrawBling SetHideCountdownNumbers SetSwipeColor SetReverse SetSwipeTexture SetEdgeTexture', () => { });
+
+  def('SB', 'SetColorFill', (r, a, b, c, d) => via('SetStatusBarColor', r, a, b, c, d));
+  def('CD', 'Pause', r => { r.cdPaused = true; });
+  def('CD', 'Resume', r => { r.cdPaused = false; });
+  def('CD', 'IsPaused', r => !!r.cdPaused);
+  def('FS', 'SetTextToFit', (r, v) => setText(r, v));
+  def('E', 'SetSecurityDisableSetText', (r, v) => { r.secNoSetText = !!v; });
+  def('B', 'RegisterForMouse', (r, ...b) => { r.mouseButtons = new Set(b.filter(Boolean).map(String)); r.mouse = true; });
+  def('F', 'SetPropagateMouseMotion', (r, v) => { r.propMotion = !!v; });
+  def('F', 'GetPropagateMouseMotion', r => !!r.propMotion);
+  def('F', 'SetPropagateMouseClicks', (r, v) => { r.propClicks = !!v; });
+  def('F', 'GetPropagateMouseClicks', r => !!r.propClicks);
+  def('F', 'EnableMouseMotion', (r, v) => { r.motion = v !== false && v != null; });
+  def('F', 'IsMouseMotionEnabled', r => r.motion != null ? !!r.motion : !!r.mouse);
+  def('R', 'IsMouseMotionFocus', r => rt.hover === r);
+  def('F', 'SetClampRectInsets', (r, l, rr, t, b) => { r.clampInsets = [num(l), num(rr), num(t), num(b)]; });
+  def('F', 'GetClampRectInsets', r => multi(...(r.clampInsets || [0, 0, 0, 0])));
+  def('MDL', 'SetPortraitZoom', (r, v) => { r.portraitZoom = num(v); });
+  def('MDL', 'GetPortraitZoom', r => r.portraitZoom || 0);
+  def('MDL', 'SetRotation SetFacing', (r, v) => { r.facing = num(v); });
+  def('MDL', 'GetFacing', r => r.facing || 0);
+  def('MDL', 'SetPosition', (r, x, y, z) => { r.mpos = [num(x), num(y), num(z)]; });
+  def('MDL', 'GetPosition', r => multi(...(r.mpos || [0, 0, 0])));
+  def('MDL', 'SetCamDistanceScale', (r, v) => { r.camScale = num(v, 1); });
+  def('MDL', 'GetCamDistanceScale', r => r.camScale == null ? 1 : r.camScale);
+  def('MDL', 'SetCreature', (r, id) => { r.creature = num(id); r.displayInfo = null; rt.callLua('WD_fire', r.id, 'OnModelLoaded'); });
+  def('SH', 'SetSpacing', (r, a, b) => { r.htmlSpacing = num(b != null ? b : a); ch(); });
+  def('SH', 'SetTextColor', (r, a, b, c, d) => { r.font = { ...(r.font || {}), color: color(a, b, c, d) }; ch(); });
+  def('SH', 'SetJustifyH', (r, v) => { r.justifyH = String(v || 'LEFT').toUpperCase(); ch(); });
+  def('SH', 'SetFontObject', (r, o) => { const f = typeof o === 'string' ? rt.byName(o) : o; r.fontObj = f || null; ch(); });
+  def('GT', 'AddFontStrings', (r, a, b) => { r.extraLines = r.extraLines || []; r.extraLines.push([a, b]); });
 
   return M;
 }

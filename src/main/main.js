@@ -61,7 +61,29 @@ function createWindow() {
   win.webContents.on('will-attach-webview', (e, wp, params) => { delete wp.preload; wp.nodeIntegration = false; wp.contextIsolation = true; if (!/^https:\/\//.test(params.src)) e.preventDefault(); });
 }
 
+function fromLauncher() {
+  if (!app.isPackaged) return true;
+  const f = path.join(app.getPath('appData'), 'nvSE', 'launch.token');
+  let ok = false;
+  try { const d = JSON.parse(fs.readFileSync(f, 'utf8')); ok = !!process.env.NVSE_LAUNCH_TOKEN && d.t === process.env.NVSE_LAUNCH_TOKEN && (d.exp ? Date.now() < d.exp : Date.now() - d.at < 120000); } catch (e) { void e; }
+  try { fs.rmSync(f, { force: true }); } catch (e) { void e; }
+  delete process.env.NVSE_LAUNCH_TOKEN;
+  return ok;
+}
+function openLauncher() {
+  const la = process.env.LOCALAPPDATA || app.getPath('home');
+  const c = [path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(la, 'Programs', 'nvse-launcher', 'nvSE Launcher.exe')];
+  const exe = c.find(x => { try { return fs.existsSync(x); } catch (e) { return false; } });
+  if (exe) { require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); return true; }
+  return false;
+}
+
 app.whenReady().then(() => {
+  if (!fromLauncher()) {
+    if (!openLauncher()) dialog.showMessageBoxSync({ type: 'info', title: 'nvSE', message: 'Open nvSE from the nvSE Launcher.' });
+    app.exit(0);
+    return;
+  }
   loadSettings();
   const lf = app.isPackaged ? path.join(process.resourcesPath, 'listfile.csv') : path.join(__dirname, '..', '..', 'assets', 'listfile.csv');
   game = new Game(path.join(userDir(), 'gamecache'), lf);

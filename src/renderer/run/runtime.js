@@ -45,7 +45,7 @@ const isTex = r => r.kind === 'texture' || r.kind === 'line' || r.kind === 'mask
 const T = {
   R: r => r.kind !== 'font', F: r => r.kind === 'frame', TX: isTex, FS: r => r.kind === 'fontstring', FO: r => r.kind === 'font' || r.kind === 'fontstring' || r.type === 'editbox',
   B: r => r.kind === 'frame' && (r.type === 'button' || r.type === 'checkbutton'), C: r => r.type === 'checkbutton', E: r => r.type === 'editbox',
-  SL: r => r.type === 'slider', SB: r => r.type === 'statusbar', SF: r => r.type === 'scrollframe', VAL: r => r.type === 'slider' || r.type === 'statusbar', CD: r => r.type === 'cooldown',
+  MDL: r => /model$/.test(r.type || ''), SH: r => r.type === 'simplehtml', GT: r => r.type === 'gametooltip', SL: r => r.type === 'slider', SB: r => r.type === 'statusbar', SF: r => r.type === 'scrollframe', VAL: r => r.type === 'slider' || r.type === 'statusbar', CD: r => r.type === 'cooldown',
   TXT: r => r.kind === 'fontstring' || r.type === 'button' || r.type === 'checkbutton' || r.type === 'editbox', JUS: r => r.kind === 'fontstring' || r.type === 'editbox' || r.kind === 'font'
 };
 

@@ -116,10 +116,17 @@ async function uninstallApp() {
   fs.rmSync(installDir(), { recursive: true, force: true });
   return status();
 }
+function launchToken() {
+  const t = crypto.randomBytes(24).toString('hex');
+  const f = path.join(app.getPath('appData'), 'nvSE', 'launch.token');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify({ t, at: Date.now() }));
+  return { ...process.env, NVSE_LAUNCH_TOKEN: t };
+}
 function launch() {
   const exe = path.join(installDir(), APP_EXE);
   if (!fs.existsSync(exe)) throw new Error('nvSE is not installed.');
-  spawn(exe, [], { detached: true, stdio: 'ignore', cwd: installDir() }).unref();
+  spawn(exe, [], { detached: true, stdio: 'ignore', cwd: installDir(), env: launchToken() }).unref();
   if (cfg.closeOnLaunch) setTimeout(() => app.quit(), 800);
   return true;
 }
@@ -187,7 +194,7 @@ async function updateAll() {
 function submit() {
   const exe = path.join(installDir(), APP_EXE);
   if (!fs.existsSync(exe)) throw new Error('Install nvSE first, then submit from it.');
-  spawn(exe, ['--submit-extension'], { detached: true, stdio: 'ignore', cwd: installDir() }).unref();
+  spawn(exe, ['--submit-extension'], { detached: true, stdio: 'ignore', cwd: installDir(), env: launchToken() }).unref();
   return true;
 }
 

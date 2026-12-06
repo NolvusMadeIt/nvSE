@@ -1,4 +1,51 @@
 local WD = rawget(_G, "WD_FNS")
+do
+  local DM = {}
+  DM.__index = DM
+  local function now(self) local c = self.clock if c and c.GetClockTime then return c:GetClockTime() end return GetTime() end
+  local function newDur() return setmetatable({ s = 0, d = 0, m = 1 }, DM) end
+  function DM:SetToDefaults() self.s, self.d, self.m, self.clock = 0, 0, 1, nil end
+  DM.Reset = DM.SetToDefaults
+  function DM:Assign(o) self.s, self.d, self.m, self.clock = o.s, o.d, o.m, o.clock end
+  function DM:Copy() local c = newDur() c:Assign(self) return c end
+  function DM:SetClock(c) self.clock = c end
+  function DM:GetClock() return self.clock end
+  function DM:GetClockTime() return now(self) end
+  function DM:SetTimeFromStart(st, d, m) self.s, self.d, self.m = st or 0, d or 0, m or 1 end
+  function DM:SetTimeFromEnd(et, d, m) m = m or 1 self.s, self.d, self.m = (et or 0) - (d or 0) / m, d or 0, m end
+  function DM:SetTimeSpan(a, b) self.s, self.d, self.m = a or 0, (b or 0) - (a or 0), 1 end
+  function DM:GetStartTime() return self.s end
+  function DM:GetEndTime() return self.s + self.d / self.m end
+  function DM:GetModRate() return self.m end
+  function DM:GetTotalDuration() return self.d end
+  function DM:GetElapsedDuration() local e = (now(self) - self.s) * self.m if e < 0 then e = 0 elseif e > self.d then e = self.d end return e end
+  function DM:GetRemainingDuration() return self.d - self:GetElapsedDuration() end
+  function DM:GetElapsedPercent() if self.d <= 0 then return 0 end return self:GetElapsedDuration() / self.d end
+  function DM:GetRemainingPercent() if self.d <= 0 then return 0 end return self:GetRemainingDuration() / self.d end
+  local function ev(v, curve) if curve and curve.Evaluate then return curve:Evaluate(v) end return v end
+  function DM:EvaluateElapsedDuration(c) return ev(self:GetElapsedDuration(), c) end
+  function DM:EvaluateRemainingDuration(c) return ev(self:GetRemainingDuration(), c) end
+  function DM:EvaluateElapsedPercent(c) return ev(self:GetElapsedPercent(), c) end
+  function DM:EvaluateRemainingPercent(c) return ev(self:GetRemainingPercent(), c) end
+  function DM:EvaluateTotalDuration(c) return ev(self.d, c) end
+  local function fmt(v) v = math.max(0, v or 0) if v >= 3600 then return string.format("%d:%02d:%02d", v / 3600, (v % 3600) / 60, v % 60) elseif v >= 60 then return string.format("%d:%02d", v / 60, v % 60) end return string.format("%.1f", v) end
+  function DM:FormatElapsedDuration() return fmt(self:GetElapsedDuration()) end
+  function DM:FormatRemainingDuration() return fmt(self:GetRemainingDuration()) end
+  function DM:FormatTotalDuration() return fmt(self.d) end
+  function DM:HasExpired() return self.d > 0 and now(self) >= self:GetEndTime() end
+  function DM:HasStarted() return now(self) >= self.s end
+  function DM:IsActive() return self.d > 0 and self:HasStarted() and not self:HasExpired() end
+  function DM:IsZero() return self.d == 0 end
+  function DM:HasSecretValues() return false end
+  local CM = {} CM.__index = CM
+  function CM:GetClockTime() return self.t end
+  function CM:SetClockTime(t) self.t = t or 0 end
+  function CM:AdvanceClockTime(d) self.t = self.t + (d or 0) end
+  local du = rawget(_G, "C_DurationUtil")
+  if type(du) ~= "table" then du = {} rawset(_G, "C_DurationUtil", du) end
+  rawset(du, "CreateDuration", newDur)
+  rawset(du, "CreateManualClock", function() return setmetatable({ t = 0 }, CM) end)
+end
 local A = WD_APIDEF or {}
 local noop = function() end
 local function nsIndex(name)
@@ -980,4 +1027,5 @@ if WD.hasSpellData() then
   rawset(_G, 'IsPlayerSpell', function(id) return WD.spellKnown(id) end)
   rawset(_G, 'IsSpellKnownOrOverridesKnown', function(id, pet) if pet then return false end return WD.spellKnown(id) end)
 end
+
 rawset(_G, "WD_FNS", nil)

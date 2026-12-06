@@ -65,7 +65,7 @@ P.natives = function () {
     const probe = OT_PROBE[ot] || { kind: 'frame', type: 'frame' };
     let v = 0;
     if ((M[k] || []).some(x => T[x.tag](probe))) v = 1;
-    else if (this.known.has(k)) v = 2;
+    else if (this.known.has(k) && (!tmAll.size || tmAll.has(k))) v = 2;
     knownCache.set(key, v);
     return v;
   });

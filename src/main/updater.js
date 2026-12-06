@@ -51,12 +51,14 @@ function apply(relaunch) {
   const target = path.dirname(process.execPath);
   const exe = process.execPath;
   const script = path.join(os.tmpdir(), 'vswowdev-update', 'apply.cmd');
+  const tok = require('crypto').randomBytes(24).toString('hex');
+  if (relaunch) { const tf = path.join(require('electron').app.getPath('appData'), 'nvSE', 'launch.token'); fs.mkdirSync(path.dirname(tf), { recursive: true }); fs.writeFileSync(tf, JSON.stringify({ t: tok, at: Date.now(), exp: Date.now() + 900000 })); }
   fs.writeFileSync(script, [
     '@echo off',
     ':wait',
     `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`,
     `robocopy "${state.dir}" "${target}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul`,
-    relaunch ? `start "" "${exe}"` : '',
+    relaunch ? `set NVSE_LAUNCH_TOKEN=${tok}&& start "" "${exe}"` : '',
     `rmdir /S /Q "${path.dirname(state.dir)}"`,
     ''].join('\r\n'));
   spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
