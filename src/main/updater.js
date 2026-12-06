@@ -56,12 +56,12 @@ function apply(relaunch) {
   fs.writeFileSync(script, [
     '@echo off',
     ':wait',
-    `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`,
+    `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)`,
     `robocopy "${state.dir}" "${target}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul`,
     relaunch ? `set NVSE_LAUNCH_TOKEN=${tok}&& start "" "${exe}"` : '',
     `rmdir /S /Q "${path.dirname(state.dir)}"`,
     ''].join('\r\n'));
-  spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  const vbs = script.replace(/\.cmd$/, '.vbs'); fs.writeFileSync(vbs, '\ufeffCreateObject("WScript.Shell").Run "cmd.exe /c ""' + script + '""", 0, False\r\n', 'utf16le'); spawn('wscript.exe', ['//B', '//Nologo', vbs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   return true;
 }
 

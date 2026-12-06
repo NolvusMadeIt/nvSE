@@ -245,8 +245,8 @@ async function selfUpdate() {
   await expand(path.join(tmp, 'l.zip'), path.join(tmp, 'f'));
   const target = path.dirname(process.execPath), exe = process.execPath;
   const script = path.join(tmp, 'apply.cmd');
-  fs.writeFileSync(script, ['@echo off', ':wait', `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`, `robocopy "${path.join(tmp, 'f')}" "${target}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul`, `start "" "${exe}"`, `(goto) 2>nul & rmdir /s /q "${tmp}"`, ''].join('\r\n'));
-  spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  fs.writeFileSync(script, ['@echo off', ':wait', `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)`, `robocopy "${path.join(tmp, 'f')}" "${target}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul`, `start "" "${exe}"`, `(goto) 2>nul & rmdir /s /q "${tmp}"`, ''].join('\r\n'));
+  const vbs = script.replace(/\.cmd$/, '.vbs'); fs.writeFileSync(vbs, '\ufeffCreateObject("WScript.Shell").Run "cmd.exe /c ""' + script + '""", 0, False\r\n', 'utf16le'); spawn('wscript.exe', ['//B', '//Nologo', vbs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   app.quit();
   return true;
 }
