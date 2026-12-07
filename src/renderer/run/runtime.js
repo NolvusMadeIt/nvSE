@@ -34,6 +34,8 @@ export const animGroupSpec = (g, file) => {
 };
 import PRELUDE from './prelude.lua';
 
+const SCRIPT_LIMIT_MS = 10000;
+
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
 const lc = s => String(s || '').toLowerCase();
 const TYPE_NAMES = { frame: 'Frame', button: 'Button', checkbutton: 'CheckButton', editbox: 'EditBox', slider: 'Slider', statusbar: 'StatusBar', scrollframe: 'ScrollFrame', cooldown: 'Cooldown', gametooltip: 'GameTooltip', model: 'Model', playermodel: 'PlayerModel', dressupmodel: 'DressUpModel', modelscene: 'ModelScene', messageframe: 'MessageFrame', scrollingmessageframe: 'ScrollingMessageFrame', simplehtml: 'SimpleHTML', colorselect: 'ColorSelect', minimap: 'Minimap', auracontainer: 'AuraContainer', texture: 'Texture', fontstring: 'FontString', line: 'Line', masktexture: 'MaskTexture', font: 'Font' };
@@ -119,6 +121,21 @@ export class Runtime {
     for (const list of Object.values(opts.api.widgets || {})) for (const f of list) this.known.add(f.name);
     this.L = lauxlib.luaL_newstate();
     lualib.luaL_openlibs(this.L);
+    // like the game: a script that runs too long is stopped with an error instead of hanging the editor
+    this._depth = 0; this._deadline = 0;
+    lua.lua_sethook(this.L, L2 => {
+      if (this._deadline && performance.now() > this._deadline) {
+        // give the error handler a moment to report it; if the addon catches the error and keeps looping, it fires again
+        this._deadline = performance.now() + 1000;
+        lauxlib.luaL_error(L2, to_luastring('script ran too long'));
+      }
+    }, lua.LUA_MASKCOUNT, 10000);
+  }
+
+  // time limit for one call from the editor into Lua (nested calls share the outer limit)
+  guarded(fn) {
+    if (this._depth++ === 0) this._deadline = performance.now() + SCRIPT_LIMIT_MS;
+    try { return fn(); } finally { if (--this._depth === 0) this._deadline = 0; }
   }
 
   get uiScale() { return this.o.uiScale ? this.o.uiScale() : 1; }
@@ -208,7 +225,7 @@ export class Runtime {
     const top = lua.lua_gettop(L);
     lua.lua_getglobal(L, to_luastring(name));
     for (const a of args) { if (typeof process !== 'undefined' && process.env && process.env.WD_DBG && a && typeof a === 'object' && a._ref == null) console.error('DBG callLua', name, args.map(q => q && typeof q === 'object' ? 'OBJ:' + q.kind + ':' + q.id : String(q)).join(' '), a.kind, a.id, Object.keys(a).slice(0,15).join(',')); this.push(a); }
-    const st = lua.lua_pcall(L, args.length, lua.LUA_MULTRET, 0);
+    const st = this.guarded(() => lua.lua_pcall(L, args.length, lua.LUA_MULTRET, 0));
     const n = lua.lua_gettop(L) - top;
     const out = [];
     if (st !== lua.LUA_OK) { this.error(lua.lua_tojsstring(L, -1), ''); lua.lua_settop(L, top); return out; }
@@ -230,7 +247,8 @@ export class Runtime {
     lua.lua_insert(L, -2);
     for (const a of args) this.push(a);
     const q = this._quiet; if (quiet) this._quiet = true;
-    lua.lua_pcall(L, args.length + 1, 1, 0);
+    const call = () => lua.lua_pcall(L, args.length + 1, 1, 0);
+    if (quiet && this._depth === 0) call(); else this.guarded(call);
     this._quiet = q;
     const ok = lua.lua_toboolean(L, -1);
     lua.lua_settop(L, top);

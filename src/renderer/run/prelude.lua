@@ -1,4 +1,4 @@
-local debug = debug
+local wd_debug = debug
 local WD = ...
 WD_FNS = WD
 WD_lazy = WD.lazy
@@ -79,9 +79,9 @@ math.tanh = math.tanh or function(x) return math.sinh(x) / math.cosh(x) end
 math.log10 = math.log10 or function(x) return math.log(x, 10) end
 string.gfind = string.gfind or string.gmatch
 local _G = _G
-local wd_getinfo = debug.getinfo
+local wd_getinfo = wd_debug.getinfo
 do
-  local dbg = debug
+  local dbg = wd_debug
   local getinfo, getupvalue, upvaluejoin = dbg.getinfo, dbg.getupvalue, dbg.upvaluejoin
   local function envIndex(fn)
     local i = 1
@@ -225,7 +225,7 @@ function debugstack(th, start, c1, c2)
   start, c1, c2 = start or 1, c1 or 12, c2 or 10
   local out, lvl, n = {}, start + 1, 0
   while true do
-    local info = th and debug.getinfo(th, lvl - 1, 'Sln') or (not th and debug.getinfo(lvl, 'Sln'))
+    local info = th and wd_debug.getinfo(th, lvl - 1, 'Sln') or (not th and wd_debug.getinfo(lvl, 'Sln'))
     if not info then break end
     n = n + 1
     if n <= c1 then
@@ -248,7 +248,7 @@ function debugstack(th, start, c1, c2)
   return table.concat(out, '\n') .. '\n'
 end
 do
-  local defh = function(e) wderr(tostring(e), debug.traceback('', 2)) end
+  local defh = function(e) wderr(tostring(e), wd_debug.traceback('', 2)) end
   local curh = defh
   function geterrorhandler() return curh end
   function seterrorhandler(f) if type(f) ~= 'function' then error('Usage: seterrorhandler(errfunc)', 0) end curh = f end
@@ -365,7 +365,7 @@ function WD_reg(id, otype, name, parentId, parentKey)
   return o
 end
 
-local function safe(f, ...) return xpcall(f, function(e) wderr(tostring(e), debug.traceback('', 2)) return e end, ...) end
+local function safe(f, ...) return xpcall(f, function(e) wderr(tostring(e), wd_debug.traceback('', 2)) return e end, ...) end
 WD_safe = safe
 
 local intr = setmetatable({}, { __mode = 'k' })
@@ -479,7 +479,7 @@ function UnregisterEventCallback(ev, cb)
 end
 C_FunctionContainers = C_FunctionContainers or {}
 C_FunctionContainers.CreateCallback = function(fn)
-  if type(fn) ~= 'function' or debug.getinfo(fn, 'S').what == 'C' then error('Usage: C_FunctionContainers.CreateCallback(func)', 2) end
+  if type(fn) ~= 'function' or wd_debug.getinfo(fn, 'S').what == 'C' then error('Usage: C_FunctionContainers.CreateCallback(func)', 2) end
   local c = setmetatable({}, FTMT)
   FUNT[c] = { fn = fn }
   return c
