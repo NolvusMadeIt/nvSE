@@ -145,12 +145,11 @@ export class RunView {
     const grd = ctx.createLinearGradient(0, 0, 0, g.sh * g.s);
     grd.addColorStop(0, '#1b2129'); grd.addColorStop(1, '#0d1014');
     ctx.fillStyle = grd; ctx.fillRect(0, 0, g.sw * g.s, g.sh * g.s);
-    Designer.prototype.drawBackdrop.call(this, ctx, g.sw * g.s, g.sh * g.s);
     ctx.beginPath(); ctx.rect(0, 0, g.sw * g.s, g.sh * g.s); ctx.clip();
     const rt = this.rt;
     if (rt) {
       rt.layout();
-      const res = render(ctx, rt.roots, rt.data, { k: g.k, w: g.sw * g.s, h: g.sh * g.s, run: true, only: this.design ? f => this.isOwn(f) : null, state: { hover: rt.hover, pressed: rt.pressed, checked: rt.checked, focus: rt.focus } });
+      const res = render(ctx, rt.roots, rt.data, { k: g.k, w: g.sw * g.s, h: g.sh * g.s, run: true, only: this.design ? f => this.isOwn(f) : null, vis: this.design ? f => this.designVis(f) : null, state: { hover: rt.hover, pressed: rt.pressed, checked: rt.checked, focus: rt.focus } });
       this.layout = res.layout; this.frames = res.frames;
       if (this.design) this.drawDesignOverlay(ctx, g);
     } else { this.layout = null; this.frames = null; }
@@ -180,8 +179,29 @@ export class RunView {
 
   designHit(u) {
     if (!this.layout || !this.frames || !this.rt) return null;
-    return hitTest(this.layout, this.frames, u.x, u.y, f => f !== this.rt.uiParent && this.isOwn(f) && !(f.parent && this.layout.rect(f).unanchored));
+    return hitTest(this.layout, this.frames, u.x, u.y, f => f !== this.rt.uiParent && this.isOwn(f) && !(f.parent && this.layout.rect(f).unanchored), f => this.designVis(f));
   }
+
+  // design view visibility: what the code shows at load, plus frames you showed or hid from the menu
+  designVis(f) {
+    const sh = this.dShow || (this.dShow = new Set()), hd = this.dHide || (this.dHide = new Set());
+    for (let x = f; x; x = x.parent) {
+      if (hd.has(x)) return false;
+      if (x.hidden && !sh.has(x)) return false;
+    }
+    return true;
+  }
+  toggleDesignShown(f) {
+    this.designVis(f);
+    if (this.designVis(f)) { this.dShow.delete(f); this.dHide.add(f); }
+    else { this.dHide.delete(f); this.dShow.add(f); for (let x = f.parent; x; x = x.parent) { this.dHide.delete(x); if (x.hidden) this.dShow.add(x); } }
+  }
+  select(f) {
+    this.selected = f || null;
+    this.status(this.describe(this.selected));
+    if (this.o.onSelect) this.o.onSelect(this.selected);
+  }
+  hoverFrame(f) { this.dHover = f || null; }
 
   describe(f) {
     if (!f) return '';
@@ -193,7 +213,12 @@ export class RunView {
 
   bindDesign() {
     const c = this.canvas;
-    c.addEventListener('contextmenu', e => e.preventDefault());
+    c.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      const f = this.designHit(this.toUnits(e)) || this.selected;
+      if (f !== this.selected) this.select(f);
+      if (f && this.o.onContext) this.o.onContext(f, e);
+    });
     c.addEventListener('mousemove', e => {
       const f = this.designHit(this.toUnits(e));
       if (f !== this.dHover) { this.dHover = f; this.status(this.describe(f || this.selected)); }
@@ -202,9 +227,7 @@ export class RunView {
     c.addEventListener('mousedown', e => {
       if (e.button !== 0) return;
       c.focus();
-      this.selected = this.designHit(this.toUnits(e));
-      this.status(this.describe(this.selected));
-      if (this.o.onSelect) this.o.onSelect(this.selected);
+      this.select(this.designHit(this.toUnits(e)));
     });
   }
 

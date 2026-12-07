@@ -456,7 +456,7 @@ P.loadFile = async function (rel, read, alt) {
   try { text = await read(rel); } catch { text = null; }
   if (text == null && alt && alt !== rel) return this.loadFile(alt, read);
   if (text == null) { this.warn(rel + ': file listed but not found, skipped like the game does'); return; }
-  if (!this.curPrefix) (this.ownFiles || (this.ownFiles = new Set())).add(rel);
+  if (!this.curPrefix) { (this.ownFiles || (this.ownFiles = new Set())).add(rel); (this.ownTexts || (this.ownTexts = new Map())).set(rel, text); }
   if (/\.lua$/i.test(rel)) this.runChunk(text, '@' + (this.curPrefix || '') + rel, [this.curName || this.o.name, this.curNs || this.ns]);
   else if (/\.xml$/i.test(rel)) await this.loadXml(rel, text, read);
 };

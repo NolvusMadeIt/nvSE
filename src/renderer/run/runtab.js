@@ -72,7 +72,7 @@ export async function runAddon(X, opts = {}) {
     player: S.settings.runPlayer || null,
     spells: spellCache,
     game,
-    design: !!opts.design, onSelect: opts.onSelect,
+    design: !!opts.design, onSelect: opts.onSelect, onContext: opts.onContext,
     tocText, read, readDep,
     uiFiles: uiFilesCache,
     readGame: p => wd.wow.readText(p),

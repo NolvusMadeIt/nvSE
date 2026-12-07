@@ -229,7 +229,7 @@ export function render(ctx, roots, data, opts) {
   const frames = flatten(roots);
   const state = opts.state || {};
   for (const f of frames) {
-    if (!f._visible && !(state.showHidden && f.owned)) continue;
+    if (!(opts.vis ? opts.vis(f) : f._visible) && !(state.showHidden && f.owned)) continue;
     if (opts.only && !opts.only(f)) continue;
     const fr = lay.rect(f);
     if (opts.run && f.parent && fr.unanchored) continue;
@@ -272,10 +272,10 @@ export function render(ctx, roots, data, opts) {
   return { layout: lay, frames };
 }
 
-export function hitTest(lay, frames, x, y, filter) {
+export function hitTest(lay, frames, x, y, filter, vis) {
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i];
-    if (!f._visible) continue;
+    if (!(vis ? vis(f) : f._visible)) continue;
     if (filter && !filter(f)) continue;
     const r = lay.rect(f);
     if (x >= r.l && x <= r.r && y >= r.t && y <= r.b) return f;

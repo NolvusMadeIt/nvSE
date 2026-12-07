@@ -522,9 +522,10 @@ async function startDesignRun(c) {
   c.dHost = h('div', { class: 'live-run' });
   $('#live-host').innerHTML = ''; $('#live-host').append(c.dHost);
   let v = null;
-  try { v = await runAddonTab(CTXREF.ctx, { host: c.dHost, design: true, onSelect: fr => { S.designSel = fr; renderRunProps(fr); } }); } catch (e) { console.error(e); toast('Design view could not load the addon: ' + e.message, true); }
+  try { v = await runAddonTab(CTXREF.ctx, { host: c.dHost, design: true, onSelect: fr => { S.designSel = fr; renderRunProps(fr); renderRunHier(c.dView); }, onContext: (fr, e) => runCtxMenu(c.dView, fr, e) }); } catch (e) { console.error(e); toast('Design view could not load the addon: ' + e.message, true); }
   if (tok !== c.dTok) { if (v) v.dispose(); return; }
   c.dView = v || null;
+  S.designSel = null; renderRunHier(c.dView); renderRunProps(null);
 }
 function stopDesignRun(c) {
   c.dTok = (c.dTok || 0) + 1;
@@ -595,6 +596,7 @@ function updatePreviewBtn(c) {
 }
 
 function renderHier() {
+  { const c = designerTab(); if (inDesignView(c)) { renderRunHier(c.dView); return; } }
   const el = $('#hier'); el.innerHTML = '';
   el.append(h('div', { class: 'panel-title' }, h('span', { class: 'grow' }, 'Hierarchy')));
   const items = S.designer.tree();
@@ -1056,6 +1058,82 @@ function renderRunProps(fr) {
   }
   if (scripts.length) { cat('Scripts'); for (const [k, e] of scripts) row(k, 'function', e); }
   if (!props.length && !scripts.length) grid.append(h('div', { class: 'empty' }, 'Nothing on this frame was set by the addon\'s code.'));
+}
+
+function runLabel(f) {
+  if (f.name) return f.name;
+  if (f.parentKey) return (f.parent ? runLabel(f.parent) : '(parent)') + '.' + f.parentKey;
+  return '(unnamed ' + (RUN_TYPES[f.type || f.kind] || 'Frame') + ')';
+}
+// right-click menu for a frame or region in Design view (canvas and Hierarchy share it)
+function runCtxMenu(v, f, e) {
+  if (!v || !f) return;
+  const items = [];
+  if (f.src) items.push(['Go to creation (' + f.src.file.replace(/^.*[\\/]/, '') + ':' + f.src.line + ')', () => goToSource(f.src.file, f.src.line)]);
+  const set = f.setBy ? [...f.setBy.entries()] : [];
+  for (const [k, s] of set.filter(([k]) => /^On[A-Z]/.test(k))) items.push(['Go to ' + k + ' script', () => goToSource(s.file, s.line)]);
+  for (const [k, s] of set.filter(([k]) => /^Set(Text|FormattedText)$/.test(k))) items.push(['Go to ' + k, () => goToSource(s.file, s.line)]);
+  if (items.length) items.push('-');
+  if (f.kind === 'frame') items.push([v.designVis(f) ? 'Hide in design view' : 'Show in design view', () => { v.toggleDesignShown(f); renderRunHier(v); }]);
+  if (f.parent && f.parent !== v.rt.uiParent && v.isOwn(f.parent)) items.push(['Select parent', () => v.select(f.parent)]);
+  items.push(['Copy name', () => navigator.clipboard.writeText(runLabel(f))]);
+  ctxMenu(e, items);
+}
+// lines in the addon's own Lua that create frames which weren't made at load (made later, on events, slash commands, clicks...)
+function createdLater(v) {
+  const out = [], texts = v.rt.ownTexts; if (!texts) return out;
+  const made = new Set();
+  for (const r of v.rt.regs.values()) if (r.src && r.src.own) made.add(r.src.file + ':' + r.src.line);
+  for (const [file, text] of texts) {
+    if (!/\.lua$/i.test(file)) continue;
+    text.split('\n').forEach((ln, i) => {
+      const code = ln.replace(/--.*$/, '');
+      const m = /\bCreateFrame\s*\(\s*["']([A-Za-z]+)["']\s*(?:,\s*["']([^"']+)["'])?/.exec(code);
+      if (!m || made.has(file + ':' + (i + 1))) return;
+      out.push({ file, line: i + 1, type: m[1], name: m[2] || null });
+    });
+  }
+  return out;
+}
+function renderRunHier(v) {
+  const el = $('#hier'); el.innerHTML = '';
+  el.append(h('div', { class: 'panel-title' }, h('span', { class: 'grow' }, 'Hierarchy')));
+  if (!v || !v.rt) { el.append(h('div', { class: 'empty' }, 'Loading the addon…')); return; }
+  const sel = v.selected || S.designSel;
+  const row = (f, depth, region) => el.append(h('div', {
+    class: 'row' + (f === sel ? ' sel' : ''),
+    style: 'padding-left:' + (8 + depth * 14) + 'px;' + (!region && !v.designVis(f) ? 'opacity:.55' : ''),
+    onclick: () => v.select(f), onmouseenter: () => v.hoverFrame(region ? null : f), onmouseleave: () => v.hoverFrame(null),
+    oncontextmenu: e => { e.preventDefault(); if (f !== v.selected) v.select(f); runCtxMenu(v, f, e); },
+  }, h('span', { class: 'nm' }, region ? (f.name || f.parentKey || '(' + (RUN_TYPES[f.kind] || f.kind) + ')') : (f.name || f.parentKey || '(unnamed)')), h('span', { class: 'ty' }, RUN_TYPES[f.type || f.kind] || f.type || 'Frame')));
+  let n = 0;
+  const exp = v.hierOpen || (v.hierOpen = new Set());
+  // made or touched by the addon's own lines (anything else came from a template)
+  const mine = x => !!((x.src && x.src.own) || (x.setBy && x.setBy.size) || x === sel);
+  const walk = (f, depth) => {
+    if (f !== v.rt.uiParent && v.isOwn(f)) {
+      row(f, depth, false); n++;
+      const regs = f.regions || [], kids = f.children || [];
+      const tpl = [...regs.filter(r => !mine(r)), ...kids.filter(c => !mine(c) && !hasMine(c))];
+      for (const r of regs) if (mine(r)) row(r, depth + 1, true);
+      for (const c of kids) if (mine(c) || hasMine(c)) walk(c, depth + 1);
+      if (tpl.length) {
+        const open = exp.has(f);
+        el.append(h('div', { class: 'row tplgrp', style: 'padding-left:' + (8 + (depth + 1) * 14) + 'px;opacity:.7', onclick: () => { open ? exp.delete(f) : exp.add(f); renderRunHier(v); } },
+          h('span', { class: 'nm' }, (open ? '▾ ' : '▸ ') + tpl.length + ' template part' + (tpl.length > 1 ? 's' : '')), h('span', { class: 'ty' }, '')));
+        if (open) for (const x of tpl) { if (x.kind === 'frame') walk(x, depth + 2); else row(x, depth + 2, true); }
+      }
+    } else for (const c of f.children || []) walk(c, depth);
+  };
+  const hasMine = f => (f.children || []).some(c => mine(c) || hasMine(c)) || (f.regions || []).some(mine);
+  for (const r of v.rt.roots) walk(r, 0);
+  if (!n) el.append(h('div', { class: 'empty' }, 'The addon made no frames at load.'));
+  const later = createdLater(v);
+  if (later.length) {
+    el.append(h('div', { class: 'pgcat' }, 'Created later'));
+    for (const x of later) el.append(h('div', { class: 'row', style: 'padding-left:8px', title: 'Made when this line runs, not at load. Click to go to the code.', onclick: () => goToSource(x.file, x.line) },
+      h('span', { class: 'nm' }, x.name || '(unnamed ' + x.type + ')'), h('span', { class: 'ty' }, x.type + ' · ' + x.file.replace(/^.*[\\/]/, '') + ':' + x.line)));
+  }
 }
 
 async function goToFunction(fn) {
