@@ -531,3 +531,9 @@ body.th-wow .texdir { color:#f0d9a0; }
 .pgsrc { flex:none; color:var(--gold); cursor:pointer; font-size:13px; text-decoration:none; }
 .pgsrc:hover { text-decoration:underline; }
 #props .pg .pgrow:has(.pgrun) { grid-template-columns:34% 66%; }
+#props .pgedit { display:flex; flex-wrap:wrap; align-items:center; gap:2px; min-width:0; flex:1; }
+#props .pgedit input { min-width:0; padding:0 6px; }
+#props .pgedit input:focus { border-color:var(--gold); outline:none; }
+#props .pgedit input.bad { border-color:#c0392b; }
+#props .pgcomma { color:#8a8170; }
+#props .pgcomp { color:#9fb4c8; font-style:italic; }

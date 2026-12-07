@@ -7,6 +7,8 @@ import { initTooltips, setTooltipMode } from './tooltip.js';
 import { monaco, ctx as mctx, lint } from './monaco.js';
 import { loadGame } from './gameload.js';
 import { runAddon as runAddonTab } from './run/runtab.js';
+import luaparse from 'luaparse';
+import { loadLib, learn as learnProps, propsFor, closure as libClosure, mixinSource } from './proplib.js';
 import { GAMES, gameOfProduct } from './run/flavor.js';
 import { Designer, renderThumb, RESOLUTIONS, SCRIPT_HANDLERS, POINTS, STRATA, LAYERS, kid, kids } from './designer.js';
 import { describe } from './apidocs.js';
@@ -522,10 +524,10 @@ async function startDesignRun(c) {
   c.dHost = h('div', { class: 'live-run' });
   $('#live-host').innerHTML = ''; $('#live-host').append(c.dHost);
   let v = null;
-  try { v = await runAddonTab(CTXREF.ctx, { host: c.dHost, design: true, onSelect: fr => { S.designSel = fr; renderRunProps(fr); renderRunHier(c.dView); }, onContext: (fr, e) => runCtxMenu(c.dView, fr, e) }); } catch (e) { console.error(e); toast('Design view could not load the addon: ' + e.message, true); }
+  try { v = await runAddonTab(CTXREF.ctx, { host: c.dHost, design: true, onSelect: fr => { S.designSel = fr; if (fr) S.designSelKey = runLabel(fr); renderRunProps(fr); renderRunHier(c.dView || null); }, onContext: (fr, e) => runCtxMenu(c.dView, fr, e),
+    onLoaded: vv => { c.dView = vv; learnFrom(vv); const k = S.designSelKey; const r = k ? [...vv.rt.regs.values()].find(x => vv.isOwn(x) && runLabel(x) === k) : null; if (r) vv.select(r); else { S.designSel = null; renderRunProps(null); } renderRunHier(vv); } }); } catch (e) { console.error(e); toast('Design view could not load the addon: ' + e.message, true); }
   if (tok !== c.dTok) { if (v) v.dispose(); return; }
   c.dView = v || null;
-  S.designSel = null; renderRunHier(c.dView); renderRunProps(null);
 }
 function stopDesignRun(c) {
   c.dTok = (c.dTok || 0) + 1;
@@ -1031,6 +1033,135 @@ async function goToSource(rel, line) {
   S.editor.revealLineInCenter(line || 1); S.editor.setPosition({ lineNumber: line || 1, column: 1 }); S.editor.focus();
 }
 
+function projPath(rel) {
+  const norm = x => String(x).replace(/\\/g, '/').toLowerCase();
+  const want = norm(rel);
+  const p = [...S.files.keys()].find(k => norm(k.slice(S.project.length + 1)) === want);
+  if (p) return p;
+  const sep = S.project.includes('\\') ? '\\' : '/';
+  return S.project + sep + String(rel).replace(/[\\/]/g, sep);
+}
+async function srcText(p) { const f = S.files.get(p); return f && f.model ? f.model.getValue() : await wd.project.read(p).catch(() => null); }
+const LUA_LIT = /^(-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|0[xX][0-9a-fA-F]+|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|true|false|nil)$/;
+// finds obj:Method( ... ) on a line and splits its arguments at top-level commas
+function parseCallArgs(line, method) {
+  const re = new RegExp('[:.]\\s*' + method + '\\s*\\(', 'g');
+  const m = re.exec(line); if (!m) return null;
+  let i = m.index + m[0].length, depth = 0, q = null, st = i; const args = [];
+  for (; i < line.length; i++) {
+    const ch = line[i];
+    if (q) { if (ch === '\\') i++; else if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'") q = ch;
+    else if (ch === '(' || ch === '{' || ch === '[') depth++;
+    else if (ch === ')' || ch === '}' || ch === ']') { if (!depth) break; depth--; }
+    else if (ch === ',' && !depth) { args.push([st, i]); st = i + 1; }
+  }
+  if (i >= line.length) return null;
+  if (line.slice(st, i).trim() || args.length) args.push([st, i]);
+  return args.map(([a, b]) => { const raw = line.slice(a, b), lead = raw.length - raw.trimStart().length, t = raw.trim(); return { text: t, start: a + lead, end: a + lead + t.length, lit: LUA_LIT.test(t) }; });
+}
+async function writeSrcLine(p, ln, newLine) {
+  const f = S.files.get(p);
+  if (f && f.model) {
+    const len = f.model.getLineMaxColumn(ln);
+    f.model.pushEditOperations([], [{ range: new monaco.Range(ln, 1, ln, len), text: newLine }], () => null);
+    await saveFile(p);
+    return;
+  }
+  const t = await wd.project.read(p); const eol = t.includes('\r\n') ? '\r\n' : '\n'; const ls = t.split(/\r?\n/);
+  ls[ln - 1] = newLine;
+  if (await safe(() => wd.project.write(p, ls.join(eol)), 'Save')) window.dispatchEvent(new CustomEvent('wd:saved', { detail: p }));
+}
+// swaps a Set* call's literal arguments for editable fields; computed arguments stay as text with the jump link
+async function makeEditable(cell, method, s) {
+  if (!S.project || !s || !s.line) return;
+  const p = projPath(s.file), t = await srcText(p); if (t == null) return;
+  const line = t.split(/\r?\n/)[s.line - 1]; if (line == null) return;
+  const args = parseCallArgs(line, method); if (!args || !args.length || !args.some(a => a.lit)) return;
+  const wrap = h('span', { class: 'pgedit' });
+  const inputs = args.map(a => {
+    if (!a.lit) return wrap.append(h('span', { class: 'pgcomp', title: 'Worked out by code. Use the link to edit it there.' }, a.text)), null;
+    const inp = h('input', { value: a.text, spellcheck: 'false', style: 'width:' + Math.max(3, Math.min(14, a.text.length + 1)) + 'ch' });
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = a.text; inp.blur(); } };
+    inp.onchange = async () => {
+      const v = inp.value.trim();
+      if (!LUA_LIT.test(v)) { inp.classList.add('bad'); inp.title = 'Use a number, a quoted string, true, false or nil.'; return; }
+      inp.classList.remove('bad');
+      const cur = (await srcText(p)).split(/\r?\n/)[s.line - 1];
+      const now = parseCallArgs(cur, method); const k = args.indexOf(a);
+      if (!now || !now[k] || now[k].text !== a.text) { toast('That line changed in the editor. Reloading the design view.', true); window.dispatchEvent(new CustomEvent('wd:saved', { detail: p })); return; }
+      await writeSrcLine(p, s.line, cur.slice(0, now[k].start) + v + cur.slice(now[k].end));
+    };
+    wrap.append(inp); return inp;
+  });
+  args.forEach((a, i) => { if (i < args.length - 1) { const sepAt = wrap.children[i]; sepAt.after(h('span', { class: 'pgcomma' }, ',')); } });
+  const old = cell.querySelector('.pgval'); if (old) old.replaceWith(wrap);
+  return inputs;
+}
+
+// the shared property library: learned templates are drawable everywhere (Toolbox thumbnails, designer)
+function registerLib() {
+  if (!S.data) return;
+  for (const t of Object.values(loadLib().templates)) if (!S.data.template(t.name) || (S.data.templates.get(t.name.toLowerCase()) || {}).source === 'library') S.data.addXml('<Ui xmlns="http://www.blizzard.com/wow/ui/">' + t.xml + '</Ui>', 'library', -1);
+}
+function learnFrom(v) {
+  const rt = v && v.rt; if (!rt || !rt.ownFiles) return;
+  const docs = [...(rt.addonDocs || [])].filter(d => rt.ownFiles.has(d._wdFile));
+  const n = learnProps(v.o.name, docs, rt.ownTexts || new Map());
+  if (n) { registerLib(); if (S.panel === 'tools') renderSide(); }
+}
+// the variable a Lua creation line assigns to, e.g. "b" in "local b = CreateFrame(...)"
+function creationVar(line) { const m = /^\s*(?:local\s+)?([A-Za-z_][\w.]*(?:\[[^\]]+\])?)\s*=\s*(?:[\w.:]+\s*:\s*)?Create\w*\s*\(/.exec(line || ''); return m ? m[1] : null; }
+// adds one line of code right after a frame's creation and its set-up lines
+async function addAfterCreation(fr, make) {
+  if (!fr.src || !/\.lua$/i.test(fr.src.file)) { toast('This frame comes from XML. Set it there.', true); return; }
+  const p = projPath(fr.src.file), t = await srcText(p); if (t == null) return;
+  const ls = t.split(/\r?\n/), cl = ls[fr.src.line - 1], vr = creationVar(cl);
+  if (!vr) { toast('The creation line does not assign the frame to a variable, so there is nowhere to add it.', true); goToSource(fr.src.file, fr.src.line); return; }
+  let at = fr.src.line;
+  const esc = vr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  while (at < ls.length && new RegExp('^\\s*' + esc + '\\s*[:.]').test(ls[at])) at++;
+  const ind = /^\s*/.exec(cl)[0];
+  const line = ind + make(vr);
+  const f = S.files.get(p);
+  if (f && f.model) { f.model.pushEditOperations([], [{ range: new monaco.Range(at + 1, 1, at + 1, 1), text: line + '\n' }], () => null); if (at + 1 > f.model.getLineCount()) {} await saveFile(p); }
+  else { ls.splice(at, 0, line); const eol = t.includes('\r\n') ? '\r\n' : '\n'; if (await safe(() => wd.project.write(p, ls.join(eol)), 'Save')) window.dispatchEvent(new CustomEvent('wd:saved', { detail: p })); }
+}
+// copies a learned template (and the learned templates and mixins it needs) into the project the designer is editing
+async function ensureLearned(name) {
+  const { tpls, mixins } = libClosure(name);
+  if (!tpls.length || !S.designer.doc) return;
+  const doc = S.designer.doc, ui = doc.documentElement;
+  const have = new Set(Array.from(doc.getElementsByTagName('*')).map(e => e.getAttribute('virtual') === 'true' && e.getAttribute('name')).filter(Boolean));
+  for (const t of tpls.slice().reverse()) {
+    if (have.has(t.name)) continue;
+    if (S.project && [...S.files.values()].some(f => f.model && /\.xml$/i.test(f.model.uri.path) && new RegExp('name="' + t.name + '"[^>]*virtual="true"|virtual="true"[^>]*name="' + t.name + '"').test(f.model.getValue()))) continue;
+    const el = new DOMParser().parseFromString('<Ui xmlns="' + (ui.namespaceURI || 'http://www.blizzard.com/wow/ui/') + '">' + t.xml + '</Ui>', 'text/xml').documentElement.firstElementChild;
+    if (!el) continue;
+    ui.insertBefore(doc.importNode(el, true), ui.firstElementChild);
+    ui.insertBefore(doc.createTextNode('\n  '), ui.firstElementChild.nextSibling);
+  }
+  if (!mixins.length || !S.project) return;
+  const sep = S.project.includes('\\') ? '\\' : '/', lp = S.project + sep + 'LearnedMixins.lua';
+  let cur = await wd.project.read(lp).catch(() => null);
+  const add = mixins.filter(m => !cur || !new RegExp('^\\s*' + m.name + '\\s*=', 'm').test(cur));
+  if (add.length) {
+    cur = (cur || '-- Mixins nvSE copied from its property library\n') + add.map(m => '\n' + mixinSource(m)).join('');
+    await safe(() => wd.project.write(lp, cur), 'Save');
+    const toc = findToc();
+    if (toc) {
+      const ft = S.files.get(toc), tt = ft && ft.model ? ft.model.getValue() : await wd.project.read(toc);
+      if (!/^\s*LearnedMixins\.lua\s*$/im.test(tt)) {
+        const ls = tt.split(/\r?\n/), xi = ls.findIndex(l => /\.xml\s*$/i.test(l) && !/^\s*#/.test(l));
+        ls.splice(xi < 0 ? ls.length : xi, 0, 'LearnedMixins.lua');
+        const nt = ls.join(tt.includes('\r\n') ? '\r\n' : '\n');
+        if (ft && ft.model) { ft.model.setValue(nt); await saveFile(toc); } else await safe(() => wd.project.write(toc, nt), 'Save');
+      }
+    }
+    refreshTree();
+  }
+}
+
 const RUN_TYPES = { frame: 'Frame', button: 'Button', checkbutton: 'CheckButton', editbox: 'EditBox', slider: 'Slider', statusbar: 'StatusBar', scrollframe: 'ScrollFrame', texture: 'Texture', fontstring: 'FontString', masktexture: 'MaskTexture', line: 'Line' };
 // Properties for a frame picked in Design view: where it was made and which addon line set each property
 function renderRunProps(fr) {
@@ -1042,7 +1173,7 @@ function renderRunProps(fr) {
   P.append(h('div', { class: 'pgtop pghead' }, h('b', {}, fr.name || fr.parentKey || '(unnamed)'), h('span', { class: 'pgtype' }, RUN_TYPES[fr.type || fr.kind] || fr.type || 'Frame')));
   const grid = h('div', { class: 'pg' });
   P.append(grid);
-  const row = (name, val, s) => grid.append(h('div', { class: 'pgrow' }, h('div', { class: 'pgn', style: 'padding-left:14px' }, name), h('div', { class: 'pgc pgrun' }, h('span', { class: 'pgval', title: val }, val), loc(s))));
+  const row = (name, val, s, method) => { const cell = h('div', { class: 'pgc pgrun' }, h('span', { class: 'pgval', title: val }, val), loc(s)); grid.append(h('div', { class: 'pgrow' }, h('div', { class: 'pgn', style: 'padding-left:14px' }, name), cell)); if (method) makeEditable(cell, method, s).catch(e => console.error(e)); };
   const cat = t => grid.append(h('div', { class: 'pgcat' }, t));
   cat('Source');
   const mk = { texture: 'CreateTexture', fontstring: 'CreateFontString', masktexture: 'CreateMaskTexture', line: 'CreateLine' }[fr.kind] || 'CreateFrame';
@@ -1052,12 +1183,43 @@ function renderRunProps(fr) {
   if (props.length) {
     cat('Set by code');
     for (const [k, e] of props.sort((a, b) => a[0].localeCompare(b[0]))) {
-      if (e.all && e.all.length > 1) e.all.forEach((x, i) => row(k + ' ' + (i + 1), (x.args || []).join(', '), x));
-      else row(k, (e.args || []).join(', '), e);
+      if (e.all && e.all.length > 1) e.all.forEach((x, i) => row(k + ' ' + (i + 1), (x.args || []).join(', '), x, k));
+      else row(k, (e.args || []).join(', '), e, k);
     }
   }
   if (scripts.length) { cat('Scripts'); for (const [k, e] of scripts) row(k, 'function', e); }
-  if (!props.length && !scripts.length) grid.append(h('div', { class: 'empty' }, 'Nothing on this frame was set by the addon\'s code.'));
+  const lp = fr.tpl ? propsFor(fr.tpl) : null;
+  if (lp && (lp.keyValues.length || lp.setters.length)) {
+    cat('From ' + lp.tpls.map(t => t.name).join(', '));
+    const addRow = (name, hint, has, make) => {
+      const inp = h('input', { placeholder: hint, spellcheck: 'false' });
+      inp.onkeydown = async e => { if (e.key !== 'Enter' || !inp.value.trim()) return; const v = inp.value.trim(); inp.disabled = true; await addAfterCreation(fr, vr => make(vr, v)); };
+      grid.append(h('div', { class: 'pgrow' }, h('div', { class: 'pgn', style: 'padding-left:14px', title: 'Learned from ' + lp.tpls.map(t => t.from).filter((x, i, a) => a.indexOf(x) === i).join(', ') }, name), h('div', { class: 'pgc pgrun' }, has ? h('span', { class: 'pgval' }, has) : h('span', { class: 'pgedit' }, inp), has ? loc(fr.setBy.get('Set' + name)) : null)));
+    };
+    for (const k of lp.keyValues) addRow(k.key, k.value != null ? String(k.value) : k.type, null, (vr, v) => vr + '.' + k.key + ' = ' + v);
+    for (const p of lp.setters) { const e = fr.setBy && fr.setBy.get(p.setter); addRow(p.name, p.params.join(', ') || 'value', e ? (e.args || []).join(', ') : null, (vr, v) => vr + ':' + p.setter + '(' + v + ')'); }
+    // mixin setters are plain Lua, so find their calls on this frame's variable in the code
+    (async () => {
+      if (!fr.src || !/\.lua$/i.test(fr.src.file)) return;
+      const t = await srcText(projPath(fr.src.file)); if (t == null) return;
+      const ls = t.split(/\r?\n/), vr = creationVar(ls[fr.src.line - 1]); if (!vr) return;
+      const esc = vr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rows = [...grid.querySelectorAll('.pgrow')];
+      for (const p of lp.setters) {
+        if (fr.setBy && fr.setBy.get(p.setter)) continue;
+        const re = new RegExp('(^|[^\\w.])' + esc + '\\s*:\\s*' + p.setter + '\\s*\\(');
+        let ln = -1; ls.forEach((l, i) => { if (i >= fr.src.line - 1 && re.test(l.replace(/--.*$/, ''))) ln = i; });
+        if (ln < 0) continue;
+        const r = rows.find(x => x.firstChild.textContent === p.name); if (!r) continue;
+        const args = parseCallArgs(ls[ln], p.setter) || [];
+        const src = { file: fr.src.file, line: ln + 1 };
+        const cell = h('div', { class: 'pgc pgrun' }, h('span', { class: 'pgval' }, args.map(a => a.text).join(', ')), loc(src));
+        r.lastChild.replaceWith(cell);
+        makeEditable(cell, p.setter, src).catch(e => console.error(e));
+      }
+    })().catch(e => console.error(e));
+  }
+  if (!props.length && !scripts.length && !(lp && (lp.keyValues.length || lp.setters.length))) grid.append(h('div', { class: 'empty' }, 'Nothing on this frame was set by the addon\'s code.'));
 }
 
 function runLabel(f) {
@@ -1090,10 +1252,48 @@ function createdLater(v) {
       const code = ln.replace(/--.*$/, '');
       const m = /\bCreateFrame\s*\(\s*["']([A-Za-z]+)["']\s*(?:,\s*["']([^"']+)["'])?/.exec(code);
       if (!m || made.has(file + ':' + (i + 1))) return;
-      out.push({ file, line: i + 1, type: m[1], name: m[2] || null });
+      const args = parseCallArgs(code.replace(/\bCreateFrame\s*\(/, ':CreateFrame('), 'CreateFrame') || [];
+      out.push({ file, line: i + 1, type: m[1], name: m[2] || null, args: args.map(a => a.text), text });
     });
   }
   return out;
+}
+// builds a frame that's only made later: first by calling the global function around that line, else from the line itself
+async function buildLater(v, x) {
+  if (!v || !v.rt) return;
+  const rt = v.rt, at = () => [...rt.regs.values()].find(r => r.src && r.src.file === x.file && r.src.line === x.line);
+  let fnPath = null;
+  try {
+    const ast = luaparse.parse(x.text, { ranges: true, locations: true, luaVersion: '5.1', comments: false, encodingMode: 'none' });
+    const locals = new Set();
+    for (const st of ast.body) {
+      if (st.type === 'LocalStatement') st.variables.forEach(q => locals.add(q.name));
+      if (st.type === 'FunctionDeclaration' && !st.isLocal && st.identifier && st.loc.start.line <= x.line && st.loc.end.line >= x.line) {
+        const path = (function mp(e) { return e.type === 'Identifier' ? (locals.has(e.name) ? null : e.name) : e.type === 'MemberExpression' && mp(e.base) ? mp(e.base) + e.indexer + e.identifier.name : null; })(st.identifier);
+        if (path) fnPath = { path, method: st.identifier.indexer === ':', base: st.identifier.base ? (function mp(e) { return e.type === 'Identifier' ? e.name : mp(e.base) + e.indexer + e.identifier.name; })(st.identifier.base) : null };
+      }
+    }
+  } catch { /* not parseable, use the line itself */ }
+  if (fnPath) {
+    const call = fnPath.path.replace(':', '.');
+    rt.runChunk('local f = ' + call + '; if type(f) == "function" then pcall(f' + (fnPath.method ? ', ' + fnPath.base : '') + ') end', '@nvse-build');
+  }
+  if (!at()) {
+    const parentArg = x.args[2] || 'UIParent', tplArg = x.args[3];
+    let parentName = null;
+    if (/^["']/.test(parentArg)) parentName = parentArg.slice(1, -1);
+    else if (/^[A-Za-z_][\w.]*$/.test(parentArg)) {
+      const def = new RegExp('(?:local\\s+)?' + parentArg.replace(/\./g, '\\.') + '\\s*=\\s*CreateFrame\\s*\\(\\s*["\'][A-Za-z]+["\']\\s*,\\s*["\']([^"\']+)["\']').exec(x.text);
+      parentName = def ? def[1] : parentArg;
+    }
+    const lit = q => q && /^["']/.test(q) ? q : 'nil';
+    rt.runChunk('\n'.repeat(x.line - 1) + 'local p = ' + (parentName ? '_G[' + JSON.stringify(parentName) + '] or UIParent' : 'UIParent') + ' CreateFrame(' + JSON.stringify(x.type) + ', ' + lit(x.args[1]) + ', p, ' + lit(tplArg) + ')', '@' + x.file);
+  }
+  rt.changed && rt.changed();
+  const r = at();
+  if (r) { v.select(r); toast('Built ' + (r.name || x.type) + ' from ' + x.file.replace(/^.*[\\/]/, '') + ':' + x.line + '.'); }
+  else toast('Could not build the frame from ' + x.file.replace(/^.*[\\/]/, '') + ':' + x.line + '. Its code needs values that only exist while the addon runs.', true);
+  renderRunHier(v);
 }
 function renderRunHier(v) {
   const el = $('#hier'); el.innerHTML = '';
@@ -1105,7 +1305,7 @@ function renderRunHier(v) {
     style: 'padding-left:' + (8 + depth * 14) + 'px;' + (!region && !v.designVis(f) ? 'opacity:.55' : ''),
     onclick: () => v.select(f), onmouseenter: () => v.hoverFrame(region ? null : f), onmouseleave: () => v.hoverFrame(null),
     oncontextmenu: e => { e.preventDefault(); if (f !== v.selected) v.select(f); runCtxMenu(v, f, e); },
-  }, h('span', { class: 'nm' }, region ? (f.name || f.parentKey || '(' + (RUN_TYPES[f.kind] || f.kind) + ')') : (f.name || f.parentKey || '(unnamed)')), h('span', { class: 'ty' }, RUN_TYPES[f.type || f.kind] || f.type || 'Frame')));
+  }, h('span', { class: 'nm' }, region ? (f.name || f.parentKey || '(' + (RUN_TYPES[f.kind] || f.kind) + ')') : (f.name || f.parentKey || '(unnamed)')), h('span', { class: 'ty' }, (RUN_TYPES[f.type || f.kind] || f.type || 'Frame') + (!region && f.hidden ? ' · hidden at load' : ''))));
   let n = 0;
   const exp = v.hierOpen || (v.hierOpen = new Set());
   // made or touched by the addon's own lines (anything else came from a template)
@@ -1131,7 +1331,8 @@ function renderRunHier(v) {
   const later = createdLater(v);
   if (later.length) {
     el.append(h('div', { class: 'pgcat' }, 'Created later'));
-    for (const x of later) el.append(h('div', { class: 'row', style: 'padding-left:8px', title: 'Made when this line runs, not at load. Click to go to the code.', onclick: () => goToSource(x.file, x.line) },
+    for (const x of later) el.append(h('div', { class: 'row', style: 'padding-left:8px', title: 'Made when this line runs, not at load. Click to build it here; right-click for its code.', onclick: () => buildLater(v, x),
+      oncontextmenu: e => ctxMenu(e, [['Build it in the design view', () => buildLater(v, x)], ['Go to code (' + x.file.replace(/^.*[\\/]/, '') + ':' + x.line + ')', () => goToSource(x.file, x.line)]]) },
       h('span', { class: 'nm' }, x.name || '(unnamed ' + x.type + ')'), h('span', { class: 'ty' }, x.type + ' · ' + x.file.replace(/^.*[\\/]/, '') + ':' + x.line)));
   }
 }
@@ -1318,8 +1519,8 @@ function thumbCanvas(spec, w, hh) {
   if (S.data) thumbObserver().observe(cv);
   return cv;
 }
-function toolTile(it) {
-  return h('div', { class: 'ttile', title: (it.inherits || it.tag) + '\nClick to add', onclick: () => { if (needXml()) S.designer.add(it); } },
+function toolTile(it, onAdd) {
+  return h('div', { class: 'ttile', title: (it.inherits || it.tag) + '\nClick to add', onclick: typeof onAdd === 'function' ? onAdd : (() => { if (needXml()) S.designer.add(it); }) },
     h('div', { class: 'tpic' }, S.data ? thumbCanvas(it, 112, 64) : h('span', { class: 'ti' }, it.tag.slice(0, 2))),
     h('b', {}, it.label), h('small', {}, it.inherits || it.tag));
 }
@@ -1342,6 +1543,19 @@ function renderToolbox(side) {
       if (!closed) list.append(h('div', { class: 'tgal' }, shown.map(toolTile)));
     }
     windowPartsGroup(list, s);
+    { const lg = 'Learned from your addons', lib = Object.values(loadLib().templates).filter(t => /Frame|Button|Slider|EditBox|StatusBar|ScrollFrame|CheckButton|Texture|FontString|Cooldown|Model/.test(t.tag));
+      const shown = lib.filter(t => !s || (t.name + ' ' + t.from).toLowerCase().includes(s));
+      if (shown.length) {
+        const closed = TB.closed.has(lg) && !s;
+        list.append(h('div', { class: 'tgrp', onclick: () => { closed ? TB.closed.delete(lg) : TB.closed.add(lg); fill(); } }, h('b', {}, closed ? '▸' : '▾'), lg, h('small', {}, String(shown.length))));
+        if (!closed) list.append(h('div', { class: 'tgal' }, shown.sort((a, b) => a.name.localeCompare(b.name)).map(t => {
+          const it = { label: t.name.replace(/Template$/, ''), tag: t.tag, inherits: t.name, size: /FontString/.test(t.tag) ? null : (sizeOf(S.data && S.data.template(t.name) || document.createElement('x'))[0] ? null : [120, 40]), attrs: /FontString/.test(t.tag) ? { text: 'Text' } : (/Button/.test(t.tag) ? { text: 'Button' } : {}), layer: /FontString/.test(t.tag) ? 'OVERLAY' : null };
+          const tile = toolTile(it, async () => { if (!needXml()) return; await ensureLearned(t.name); S.designer.add(it); });
+          tile.title = t.name + '\nLearned from ' + t.from + '\nClick to add (its template' + (t.mixins.length ? ' and mixin code' : '') + ' are copied into this addon)';
+          return tile;
+        })));
+      }
+    }
     const ig = 'Images';
     const iclosed = !TB.closed.has('open:' + ig) && !s;
     list.append(h('div', { class: 'tgrp', onclick: () => { TB.closed.has('open:' + ig) ? TB.closed.delete('open:' + ig) : TB.closed.add('open:' + ig); fill(); } }, h('b', {}, iclosed ? '▸' : '▾'), ig));
@@ -1662,7 +1876,7 @@ async function connect(root, product) {
     S.game = await wd.wow.connect(root, product);
     S.settings.wowRoot = root; S.settings.product = product;
     const { data, api } = await loadGame(loading);
-    S.data = data; S.api = api;
+    S.data = data; S.api = api; registerLib();
     data.localDir = S.project; data.addonName = S.project ? base(S.project) : null;
     mctx.api = api; mctx.data = data;
     S.designer.data = data;

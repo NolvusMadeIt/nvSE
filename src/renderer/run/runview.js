@@ -31,6 +31,9 @@ export class RunView {
       <span class="run-status"></span>`;
     if (this.design) {
       this.bar.innerHTML = `
+      <button class="run-btn" data-a="live" title="Run the addon here: click, drag and type into its windows">▶ Run</button>
+      <button class="run-btn" data-a="restart" title="Load the addon again from its files">⟳ Reload</button>
+      <span class="run-sep"></span>
       <label>Screen <select class="run-res"></select></label>
       <label>UI scale <input class="run-scale" type="range" min="0.64" max="1.15" step="0.01" value="1"></label>
       <span class="run-sep"></span>
@@ -60,7 +63,7 @@ export class RunView {
     this.bar.addEventListener('click', e => { const a = e.target.closest('[data-a]'); if (!a) return; this.action(a.dataset.a); });
     const slash = this.bar.querySelector('.run-slash');
     if (slash) slash.addEventListener('keydown', e => { if (e.key === 'Enter' && slash.value.trim()) { this.slash(slash.value.trim()); slash.value = ''; } });
-    if (this.design) this.bindDesign(); else this.bindInput();
+    if (this.design) { this.bindDesign(); this.bindInput(); } else this.bindInput();
     this.loop = this.loop.bind(this);
   }
 
@@ -89,7 +92,7 @@ export class RunView {
       await rt.start({ tocText: o.tocText, read: o.read, readDep: o.readDep, blizz, blizzLazy: RunView.lazyCache, saved: o.loadSaved() });
       this.status(this.design ? '' : 'Running ' + o.name);
     } catch (e) { console.error(e); o.onError({ file: null, line: 0, msg: 'Run mode could not start: ' + e.message, tb: '' }); this.status('Stopped'); return; }
-    if (this.design) { this.running = true; this.raf = requestAnimationFrame(this.loop); return; }
+    if (this.design) { this.liveMode = false; this.selected = null; this.dHover = null; this.dHide = new Set(); this.setLive(false); this.running = true; this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); if (o.onLoaded) o.onLoaded(this); return; }
     for (const r of rt.regs.values()) if (r.autoFocus && r.type === 'editbox' && rt.visible(r)) { rt.setFocus(r); break; }
     this.last = performance.now();
     this.running = true;
@@ -102,6 +105,7 @@ export class RunView {
   saveSV() { if (!this.rt || this.design) return; try { const t = this.rt.savedText(); this.o.saveSaved(t); } catch (e) { console.error(e); } }
 
   action(a) {
+    if (a === 'live') { this.setLive(!this.liveMode); return; }
     if (a === 'stop') { this.saveSV(); this.stopLoop(); this.status('Stopped'); this.o.onPrint('Run stopped. SavedVariables were saved.'); this.rt = null; this.draw(); }
     else if (a === 'restart') { this.saveSV(); this.o.onPrint('Reloading ' + this.o.name + '…'); this.start(); }
     else if (a === 'fire') {
@@ -126,7 +130,7 @@ export class RunView {
     if (!this.running) return;
     const dt = Math.min(0.25, (t - this.last) / 1000);
     this.last = t;
-    if (!this.design) { try { this.rt.tick(dt); } catch (e) { console.error(e); } }
+    if (!this.design || this.liveMode) { try { this.rt.tick(dt); } catch (e) { console.error(e); } }
     this.draw();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -149,9 +153,9 @@ export class RunView {
     const rt = this.rt;
     if (rt) {
       rt.layout();
-      const res = render(ctx, rt.roots, rt.data, { k: g.k, w: g.sw * g.s, h: g.sh * g.s, run: true, only: this.design ? f => this.isOwn(f) : null, vis: this.design ? f => this.designVis(f) : null, state: { hover: rt.hover, pressed: rt.pressed, checked: rt.checked, focus: rt.focus } });
+      const res = render(ctx, rt.roots, rt.data, { k: g.k, w: g.sw * g.s, h: g.sh * g.s, run: true, only: this.design ? f => this.isOwn(f) : null, vis: this.design && !this.liveMode ? f => this.designVis(f) : null, state: { hover: rt.hover, pressed: rt.pressed, checked: rt.checked, focus: rt.focus } });
       this.layout = res.layout; this.frames = res.frames;
-      if (this.design) this.drawDesignOverlay(ctx, g);
+      if (this.design && !this.liveMode) this.drawDesignOverlay(ctx, g);
     } else { this.layout = null; this.frames = null; }
     ctx.restore();
   }
@@ -184,17 +188,13 @@ export class RunView {
 
   // design view visibility: what the code shows at load, plus frames you showed or hid from the menu
   designVis(f) {
-    const sh = this.dShow || (this.dShow = new Set()), hd = this.dHide || (this.dHide = new Set());
-    for (let x = f; x; x = x.parent) {
-      if (hd.has(x)) return false;
-      if (x.hidden && !sh.has(x)) return false;
-    }
+    const hd = this.dHide || (this.dHide = new Set());
+    for (let x = f; x; x = x.parent) if (hd.has(x)) return false;
     return true;
   }
   toggleDesignShown(f) {
-    this.designVis(f);
-    if (this.designVis(f)) { this.dShow.delete(f); this.dHide.add(f); }
-    else { this.dHide.delete(f); this.dShow.add(f); for (let x = f.parent; x; x = x.parent) { this.dHide.delete(x); if (x.hidden) this.dShow.add(x); } }
+    if (this.designVis(f)) this.dHide.add(f);
+    else for (let x = f; x; x = x.parent) this.dHide.delete(x);
   }
   select(f) {
     this.selected = f || null;
@@ -211,21 +211,37 @@ export class RunView {
     return nm + '  ·  ' + (TYPE[f.type] || f.type || 'Frame') + (src ? '  ·  ' + src.file + (src.line ? ':' + src.line : '') : '');
   }
 
+  // in Design view the input handlers only act while Run is on; the design handlers only while it is off
+  gate(t, ev, fn) { t.addEventListener(ev, e => { if (this.design && !this.liveMode) return; return fn(e); }); }
+  setLive(on) {
+    if (!this.design || !this.rt) return;
+    this.liveMode = !!on;
+    const b = this.bar.querySelector('[data-a="live"]');
+    if (b) { b.classList.toggle('on', this.liveMode); b.textContent = this.liveMode ? '■ Stop' : '▶ Run'; b.title = this.liveMode ? 'Freeze the addon where it is and go back to picking frames' : 'Run the addon here: click, drag and type into its windows'; }
+    this.dHover = null;
+    if (this.liveMode) { this.last = performance.now(); this.status('Running ' + this.o.name + ' (design picking is paused)'); this.canvas.focus(); }
+    else { if (this.rt) { this.setHover && this.rt.hover && this.setHover(null); } this.status(this.describe(this.selected)); }
+    if (this.o.onLive) this.o.onLive(this.liveMode);
+  }
+
   bindDesign() {
     const c = this.canvas;
     c.addEventListener('contextmenu', e => {
       e.preventDefault();
+      if (this.liveMode) return;
       const f = this.designHit(this.toUnits(e)) || this.selected;
       if (f !== this.selected) this.select(f);
       if (f && this.o.onContext) this.o.onContext(f, e);
     });
     c.addEventListener('mousemove', e => {
+      if (this.liveMode) return;
       const f = this.designHit(this.toUnits(e));
       if (f !== this.dHover) { this.dHover = f; this.status(this.describe(f || this.selected)); }
     });
-    c.addEventListener('mouseleave', () => { this.dHover = null; this.status(this.describe(this.selected)); });
+    c.addEventListener('mouseleave', () => {
+      if (this.liveMode) return; this.dHover = null; this.status(this.describe(this.selected)); });
     c.addEventListener('mousedown', e => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || this.liveMode) return;
       c.focus();
       this.select(this.designHit(this.toUnits(e)));
     });
@@ -247,8 +263,8 @@ export class RunView {
 
   bindInput() {
     const c = this.canvas;
-    c.addEventListener('contextmenu', e => e.preventDefault());
-    c.addEventListener('mousemove', e => {
+    this.gate(c, 'contextmenu', e => e.preventDefault());
+    this.gate(c, 'mousemove', e => {
       const rt = this.rt; if (!rt) return;
       const u = this.toUnits(e);
       rt.cursorPos = [u.x, u.y];
@@ -266,8 +282,8 @@ export class RunView {
       }
       this.setHover(this.hit(u));
     });
-    c.addEventListener('mouseleave', () => { if (this.rt && !this.down) this.setHover(null); });
-    c.addEventListener('mousedown', e => {
+    this.gate(c, 'mouseleave', () => { if (this.rt && !this.down) this.setHover(null); });
+    this.gate(c, 'mousedown', e => {
       const rt = this.rt; if (!rt) return;
       c.focus();
       const u = this.toUnits(e);
@@ -283,7 +299,7 @@ export class RunView {
       if (f.clicks && f.clicks.has(btn + 'Down')) rt.click(f, btn, true);
       rt.changed();
     });
-    window.addEventListener('mouseup', e => {
+    this.gate(window, 'mouseup', e => {
       const rt = this.rt; if (!rt || !this.down) return;
       const u = this.toUnits(e);
       const { f, btn } = this.down;
@@ -297,13 +313,13 @@ export class RunView {
       this.down = null;
       rt.changed();
     });
-    c.addEventListener('wheel', e => {
+    this.gate(c, 'wheel', e => {
       const rt = this.rt; if (!rt) return;
       e.preventDefault();
       const f = this.hit(this.toUnits(e), 'wheel');
       if (f) rt.callLua('WD_fire', f.id, 'OnMouseWheel', e.deltaY < 0 ? 1 : -1);
     }, { passive: false });
-    c.addEventListener('keydown', e => {
+    this.gate(c, 'keydown', e => {
       const rt = this.rt; if (!rt) return;
       rt.mods = { shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey };
       const f = rt.focus;
@@ -328,7 +344,7 @@ export class RunView {
       if (!handled && e.key === 'Escape') rt.callLua('WD_escape');
       if (kb.length || e.key === 'Escape') e.preventDefault();
     });
-    c.addEventListener('keyup', e => {
+    this.gate(c, 'keyup', e => {
       const rt = this.rt; if (!rt || rt.focus) return;
       const k = keyName(e);
       for (const r of rt.regs.values()) if (r.keyboard && rt.visible(r)) rt.callLua('WD_fire', r.id, 'OnKeyUp', k);

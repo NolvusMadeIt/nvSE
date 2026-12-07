@@ -99,6 +99,7 @@ P.natives = function () {
     const p = pid != null ? this.regs.get(pid) : null;
     if (template) for (const t of String(template).split(',').map(s => s.trim()).filter(Boolean)) if (!this.data.templates.has(lc(t)) && !this.data.templates.has(t)) { this.warn('CreateFrame: template "' + t + '" was not found; it is ignored here.'); this.noteMissingTpl(t); }
     const r = this.createFrame(ftype, name || null, p, template || null);
+    if (template) r.tpl = String(template);
     if (sf) r.src = { file: String(sf), line: sl || 0, own: !!(this.ownFiles && this.ownFiles.has(String(sf))) };
     return r.id;
   });
