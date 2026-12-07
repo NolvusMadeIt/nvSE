@@ -51,7 +51,7 @@ export async function runAddon(X, opts = {}) {
       uiFilesCache = null; spellCache = null; RunView.lazyCache = null;
     }
   }
-  if (!uiFilesCache) uiFilesCache = await wd.wow.uiFiles(['.lua']).catch(() => []);
+  if (!uiFilesCache) uiFilesCache = await wd.wow.uiFiles(['.lua', '.toc', '.xml']).catch(() => []);
   if (!spellCache) spellCache = await wd.wow.spells().catch(() => null);
   const svKey = 'wd.run.sv.' + root.toLowerCase();
   let f = opts.host ? { host: opts.host } : S.files.get(key);

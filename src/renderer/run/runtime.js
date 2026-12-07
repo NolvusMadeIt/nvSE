@@ -258,7 +258,7 @@ export class Runtime {
   multi(...a) { a._multi = true; return a; }
   now() { return (performance.now() - this.t0) / 1000 + 1000; }
   log(s) { this.o.onPrint && this.o.onPrint(s); }
-  warn(s) { this.o.onWarn && this.o.onWarn(s); }
+  warn(s) { if (this._deferWarn) { this._deferWarn.push(s); return; } this.o.onWarn && this.o.onWarn(s); }
 
   error(msg, tb) {
     msg = String(msg);

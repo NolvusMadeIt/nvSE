@@ -88,7 +88,7 @@ export class RunView {
     try {
       const blizz = [];
       for (const p of blizzPicks(o.uiFiles || [])) { const t = await o.readGame(p).catch(() => null); blizz.push({ name: p.split('/').pop(), path: p, text: t }); }
-      if (!RunView.lazyCache) { const lz = []; for (const p of blizzLazyPaths(o.uiFiles || [])) { const t = await o.readGame(p).catch(() => null); if (t) lz.push({ path: p, text: t }); } RunView.lazyCache = lz; }
+      if (!RunView.lazyCache) { const lz = []; for (const p of blizzLazyPaths(o.uiFiles || [])) { let t = await o.readGame(p).catch(() => null); if (t && /\.xml$/.test(p)) t = (t.match(/<(?:Script|Include)\s+file\s*=\s*"[^"]+"/gi) || []).join('\n'); if (t) lz.push({ path: p, text: t }); } RunView.lazyCache = lz; }
       await rt.start({ tocText: o.tocText, read: o.read, readDep: o.readDep, blizz, blizzLazy: RunView.lazyCache, saved: o.loadSaved() });
       this.status(this.design ? '' : 'Running ' + o.name);
     } catch (e) { console.error(e); o.onError({ file: null, line: 0, msg: 'Run mode could not start: ' + e.message, tb: '' }); this.status('Stopped'); return; }

@@ -613,7 +613,10 @@ end
 
 -- chat and slash commands
 local function chatAdd(msg, r, g, b) wdprint(tostring(msg)) end
-local ChatMT = { __index = function(t, k) return function() end end }
+-- any field of the engine's chat window is a do-nothing object that can be called or indexed further (chatFrame.ResizeButton:SetShown(...))
+local chatNull
+chatNull = setmetatable({}, { __call = function() end, __index = function() return chatNull end, __newindex = function() end })
+local ChatMT = { __index = function(t, k) return chatNull end }
 DEFAULT_CHAT_FRAME = setmetatable({ AddMessage = function(self, msg, r, g, b) chatAdd(msg, r, g, b) end, GetName = function() return 'ChatFrame1' end }, ChatMT)
 ChatFrame1 = DEFAULT_CHAT_FRAME
 SELECTED_CHAT_FRAME = DEFAULT_CHAT_FRAME

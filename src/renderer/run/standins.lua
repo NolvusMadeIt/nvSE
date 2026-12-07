@@ -84,7 +84,7 @@ function WD_nsFinalize(NSF)
   local list = {}
   for ns in pairs(NSF) do list[ns] = true end
   for k, v in pairs(_G) do
-    if type(k) == 'string' and k:sub(1, 2) == 'C_' and not list[k] then rawset(_G, k, nil) end
+    if type(k) == 'string' and k:sub(1, 2) == 'C_' and not list[k] and not (WD_KEEPNS and WD_KEEPNS[k]) then rawset(_G, k, nil) end
   end
   for ns, fns in pairs(NSF) do
     local t = rawget(_G, ns)
@@ -182,6 +182,8 @@ def('RequestRaidInfo', noop)
 local slots = { HEADSLOT = 1, NECKSLOT = 2, SHOULDERSLOT = 3, SHIRTSLOT = 4, CHESTSLOT = 5, WAISTSLOT = 6, LEGSSLOT = 7, FEETSLOT = 8, WRISTSLOT = 9, HANDSSLOT = 10, FINGER0SLOT = 11, FINGER1SLOT = 12, TRINKET0SLOT = 13, TRINKET1SLOT = 14, BACKSLOT = 15, MAINHANDSLOT = 16, SECONDARYHANDSLOT = 17, RANGEDSLOT = 18, TABARDSLOT = 19 }
 local slotTex = { [1] = 133136, [2] = 133294, [3] = 135056, [5] = 132760, [6] = 132502, [7] = 134588, [8] = 132541, [9] = 132606, [10] = 132951, [11] = 133345, [12] = 133357, [13] = 133434, [14] = 133436, [15] = 133768, [16] = 135139, [17] = 134955 }
 def('GetInventorySlotInfo', function(n) local id = slots[string.upper(n or '')] return id, 136516, false end)
+C_PaperDollInfo = C_PaperDollInfo or {}
+C_PaperDollInfo.GetInventorySlotInfo = function(n) return (GetInventorySlotInfo(n)) end
 def('GetInventoryItemID', function(u, s) if isPlayer(u) and slotTex[s] then return 200000 + s end end)
 def('GetInventoryItemTexture', function(u, s) if isPlayer(u) then return slotTex[s] end end)
 def('GetInventoryItemQuality', function(u, s) if isPlayer(u) and slotTex[s] then return 4 end end)
@@ -199,7 +201,7 @@ defNS('C_FriendList', 'GetNumOnlineFriends', function() return 0 end)
 defNS('C_FriendList', 'GetFriendInfoByIndex', function() return nil end)
 def('GetChannelList', function() return 1, 'General', false, 2, 'Trade', false end)
 def('GetChannelName', function(id) if id == 1 or id == 'General' then return 1, 'General - Stormwind City' elseif id == 2 or id == 'Trade' then return 2, 'Trade - City' end return 0 end)
-def('GetChatWindowInfo', function(i) i = i or 0 return i == 1 and 'General' or (i == 2 and 'Combat Log' or ''), 14, 0, 0, 0, 1, (i or 0) <= 2, false, 0, false end)
+def('GetChatWindowInfo', function(i) i = tonumber(i) or 0 return ({ 'General', 'Combat Log', 'Voice' })[i] or '', 14, 0, 0, 0, 1, i >= 1 and i <= 2, false, (i >= 1 and i <= 3) and i or nil, false end)
 def('GetChatWindowChannels', function() return 'General', 0, 'Trade', 0 end)
 def('Ambiguate', function(n) return (tostring(n or ''):gsub('%-.*$', '')) end)
 
@@ -536,8 +538,58 @@ do
   local defaults = { nameplateMaxDistance = '41', nameplateGlobalScale = '1', nameplateSelectedScale = '1.2', nameplateMinScale = '0.8', nameplateMaxScale = '1', nameplateLargerScale = '1.2', nameplateOverlapV = '1.1', nameplateOverlapH = '0.8', NamePlateHorizontalScale = '1', NamePlateVerticalScale = '1', uiScale = '0.711', useUiScale = '0', nameplateShowEnemies = '1', nameplateShowFriends = '0' }
   GetCVar = function(n) local v = raw(n) if v == nil then v = defaults[n] or '0' end return v end
   C_CVar.GetCVar = GetCVar
-  C_CVar.GetCVarDefault = C_CVar.GetCVarDefault or function(n) return defaults[n] or '0' end
-  GetCVarDefault = GetCVarDefault or C_CVar.GetCVarDefault
+  local getDef = C_CVar.GetCVarDefault
+  C_CVar.GetCVarDefault = function(n) local v = getDef and getDef(n) if v == nil then v = defaults[n] or '0' end return v end
+  GetCVarDefault = C_CVar.GetCVarDefault
+end
+
+-- the game's private aura namespace isn't in the public API list, but the game's own aura code calls it
+WD_KEEPNS = { C_UnitAurasPrivate = true }
+C_UnitAurasPrivate = C_UnitAurasPrivate or {}
+for _, n in ipairs({ 'AddPrivateAuraUpdateCallback', 'RemovePrivateAuraUpdateCallback', 'AnchorPrivateAura', 'SetPrivateAuraAnchorAddedCallback', 'SetPrivateAuraAnchorRemovedCallback', 'SetPrivateRaidBossMessageCallback', 'SetPrivateWarningTextFrame', 'GetPrivateAuraCasterGUID', 'GetAuraDataByAuraInstanceIDPrivate', 'IsPrivateAuraFilteredOutByInstanceID' }) do C_UnitAurasPrivate[n] = C_UnitAurasPrivate[n] or function() end end
+for _, n in ipairs({ 'GetAllPrivateAuraInstanceIDs', 'GetAllPrivateAuras', 'GetPrivateAuraAnchors' }) do C_UnitAurasPrivate[n] = C_UnitAurasPrivate[n] or function() return {} end end
+
+-- item class and subclass names, from the game's ItemClass and ItemSubClass tables
+do
+  local CLS = {[0]="Consumable",[1]="Container",[2]="Weapon",[3]="Gem",[4]="Armor",[5]="Reagent",[6]="Projectile",[7]="Tradeskill",[8]="Item Enhancement",[9]="Recipe",[10]="Money(OBSOLETE)",[11]="Quiver",[12]="Quest",[13]="Key",[14]="Permanent(OBSOLETE)",[15]="Miscellaneous",[16]="Glyph",[17]="Battle Pets",[18]="WoW Token",[19]="Profession",[20]="Housing"}
+  local SUB = {[1000]="Bag",[2000]="One-Handed Axes",[2001]="Two-Handed Axes",[2002]="Bows",[2003]="Guns",[2004]="One-Handed Maces",[2005]="Two-Handed Maces",[2006]="Polearms",[2007]="One-Handed Swords",[2008]="Two-Handed Swords",[2009]="Warglaives",[2010]="Staves",[2011]="Bear Claws",[2012]="CatClaws",[2013]="Fist Weapons",[2014]="Miscellaneous",[2015]="Daggers",[4000]="Miscellaneous",[4001]="Cloth",[4002]="Leather",[4003]="Mail",[4004]="Plate",[4005]="Cosmetic",[4006]="Shields",[6000]="Wand(OBSOLETE)",[6001]="Bolt(OBSOLETE)",[6002]="Arrow",[6003]="Bullet",[11000]="Quiver(OBSOLETE)",[11001]="Bolt(OBSOLETE)",[11002]="Quiver",[11003]="Ammo Pouch",[2016]="Thrown",[6004]="Thrown(OBSOLETE)",[3000]="Intellect",[7000]="Trade Goods (OBSOLETE)",[7001]="Parts",[7002]="Explosives (OBSOLETE)",[9000]="Book",[9001]="Leatherworking",[9002]="Tailoring",[0]="Explosives and Devices",[1]="Potions",[2]="Elixirs",[2017]="Spears",[10000]="Money(OBSOLETE)",[8000]="Head",[12000]="Quest",[5000]="Reagent",[14000]="Permanent",[15000]="Junk",[13000]="Key",[13001]="Lockpick",[2018]="Crossbows",[2019]="Wands",[2020]="Fishing Poles",[7003]="Devices (OBSOLETE)",[9003]="Engineering",[9004]="Blacksmithing",[9005]="Cooking",[9006]="Alchemy",[9007]="First Aid",[9008]="Enchanting",[9009]="Fishing",[9010]="Jewelcrafting",[1001]="Soul Bag",[1002]="Herb Bag",[1003]="Enchanting Bag",[1004]="Engineering Bag",[4007]="Librams",[4008]="Idols",[4009]="Totems",[7004]="Jewelcrafting",[1005]="Gem Bag",[1006]="Mining Bag",[3001]="Agility",[3002]="Strength",[3003]="Stamina",[3004]="Spirit",[3005]="Critical Strike",[3006]="Mastery",[3007]="Haste",[3008]="Versatility",[3]="Flasks & Phials",[4]="Scroll (OBSOLETE)",[5]="Food & Drink",[6]="Item Enhancement (OBSOLETE)",[7]="Bandages",[8]="Other",[7005]="Cloth",[7006]="Leather",[7007]="Metal & Stone",[7008]="Cooking",[7009]="Herb",[7010]="Elemental",[7011]="Other",[15001]="Reagent",[15002]="Companion Pets",[15003]="Holiday",[15004]="Other",[7012]="Enchanting",[1007]="Leatherworking Bag",[7013]="Materials (OBSOLETE)",[15005]="Mount",[16001]="Warrior",[16002]="Paladin",[16003]="Hunter",[16004]="Rogue",[16005]="Priest",[16007]="Shaman",[16008]="Mage",[16009]="Warlock",[16011]="Druid",[16006]="Death Knight",[7014]="Item Enchantment (OBSOLETE)",[7015]="Weapon Enchantment - Obsolete",[4010]="Sigils",[1008]="Inscription Bag",[9011]="Inscription",[3009]="Other",[3010]="Multiple Stats",[1009]="Tackle Box",[4011]="Relic",[16010]="Monk",[17000]="BattlePet",[1010]="Cooking Bag",[18000]="WoW Token",[5001]="Keystone",[16012]="Demon Hunter",[9]="Vantus Runes",[7016]="Inscription",[7017]="Explosives and Devices (OBSOLETE)",[3011]="Artifact Relic",[8001]="Neck",[8002]="Shoulder",[8003]="Cloak",[8004]="Chest",[8005]="Wrist",[8006]="Hands",[8007]="Waist",[8008]="Legs",[8009]="Feet",[8010]="Finger",[8011]="Weapon",[8012]="Two-Handed Weapon",[8013]="Shield/Off-hand",[8014]="Misc",[15006]="Mount Equipment",[7018]="Optional Reagents",[5002]="Context Token",[19000]="Blacksmithing",[19001]="Leatherworking",[19002]="Alchemy",[19003]="Herbalism",[19004]="Cooking",[19005]="Mining",[19006]="Tailoring",[19007]="Engineering",[19008]="Enchanting",[19009]="Fishing",[19010]="Skinning",[19011]="Jewelcrafting",[19012]="Inscription",[19013]="Archaeology",[7019]="Finishing Reagents",[1011]="Reagent Bag",[10]="Utility Curio",[11]="Combat Curio",[12]="Relic",[20000]="Decor",[20001]="Housing Dye",[20002]="Room",[20003]="Room Customization",[20004]="Exterior Customization",[20005]="Service Item",[13]="RESERVED 13",[14]="RESERVED 14",[15]="RESERVED 15"}
+  C_Item = C_Item or {}
+  local function cn(c) return CLS[tonumber(c) or -1] end
+  local function sn(c, s) c, s = tonumber(c), tonumber(s) if c and s then return SUB[c * 1000 + s] end end
+  C_Item.GetItemClassInfo = cn
+  C_Item.GetItemSubClassInfo = function(c, s) local n = sn(c, s) if n then return n, tonumber(c) == 4 end end
+  GetItemClassInfo = cn
+  GetItemSubClassInfo = C_Item.GetItemSubClassInfo
+  -- the slot name the game shows for an inventory type, e.g. Head or Two-Hand
+  C_Item.GetItemInventorySlotInfo = function(it)
+    it = tonumber(it)
+    for name, v in pairs((Enum and Enum.InventoryType) or {}) do
+      if v == it then local core = name:match('^Index(.+)Type$') return core and _G['INVTYPE_' .. core:upper()] or nil end
+    end
+  end
+end
+
+-- the game's own code copies these, so they have to be the real ones
+GetGlobalEnvironment = function() return _G end
+do
+  local function mtOf(make) return function() local ok, o = pcall(make) local mt = ok and o and getmetatable(o) if type(mt) == 'table' and type(mt.__index) == 'table' then return mt end return { __index = {} } end end
+  GetTextureMetatable = mtOf(function() return WD_TEXMT and setmetatable({}, WD_TEXMT) or UIParent:CreateTexture() end)
+  GetFontStringMetatable = mtOf(function() return UIParent:CreateFontString() end)
+  GetFrameMetatable = mtOf(function() return CreateFrame('Frame') end)
+  GetEditBoxMetatable = mtOf(function() return CreateFrame('EditBox') end)
+end
+GetFontInfo = function(font)
+  if type(font) == 'string' then font = _G[font] end
+  local path, size, flags = '', 12, ''
+  if type(font) == 'table' and font.GetFont then path, size, flags = font:GetFont() end
+  local r, g, b, a = 1, 1, 1, 1
+  if type(font) == 'table' and font.GetTextColor then r, g, b, a = font:GetTextColor() end
+  local sx, sy, sr, sg, sb, sa = 0, 0, 0, 0, 0, 0
+  if type(font) == 'table' and font.GetShadowOffset then sx, sy = font:GetShadowOffset() end
+  if type(font) == 'table' and font.GetShadowColor then sr, sg, sb, sa = font:GetShadowColor() end
+  return { fontObject = font, height = size or 12, outline = flags or '', monochrome = (flags or ''):find('MONOCHROME') ~= nil,
+    color = { r = r or 1, g = g or 1, b = b or 1, a = a or 1 },
+    shadow = { x = sx or 0, y = sy or 0, color = { r = sr or 0, g = sg or 0, b = sb or 0, a = sa or 0 } } }
 end
 
 Enum.LuaCurveType = Enum.LuaCurveType or { Linear = 0, Step = 1, Cosine = 2, Cubic = 3 }
@@ -841,10 +893,14 @@ do
   local function build(f, kids)
     for _, c in ipairs(kids or {}) do
       if c[3] == 'KV' then if c[1] and rawget(f, c[1]) == nil then local v = c[5] if type(v) == 'table' and v.__g then local ok, r = pcall(loadstring or load, 'return ' .. v.__g) v = ok and r and select(2, pcall(r)) or nil end f[c[1]] = v end else
-      local child = (c[1] and rawget(f, c[1])) or make(c[3], c[2], f)
+      -- '@Slot' marks a button texture with no parentKey (e.g. <HighlightTexture file=...>), which only goes into its slot
+      local slot = c[1] and c[1]:sub(1, 1) == '@' and c[1]:sub(2)
+      local key = not slot and c[1]
+      local getter = slot and f['Get' .. slot]
+      local child = (key and rawget(f, key)) or (getter and select(2, pcall(getter, f))) or make(c[3], c[2], f)
       if child then
-        if c[1] then f[c[1]] = child end
-        local sp = c[1] and SPECIALTEX[c[1]] if sp and type(f[sp]) == 'function' then pcall(f[sp], f, child) end
+        if key then f[key] = child end
+        local sp = SPECIALTEX[slot or c[1] or ''] if sp and type(f[sp]) == 'function' then pcall(f[sp], f, child) end
         if c[5] then local a = rawget(f, c[5]) if type(a) ~= 'table' then a = {} f[c[5]] = a end a[#a + 1] = child end
         if c[6] then mixall(child, c[6]) end
         build(child, c[4])
@@ -873,7 +929,8 @@ do
     local any = mixall(f, m)
     if ol then runOL(f, ol) elseif any and type(f.OnLoad) == 'function' then pcall(f.OnLoad, f) end
   end
-  local lazyBusy, lazyMake = {}
+  local lazyBusy, lazyMake, selfAlias = {}
+  local postMake = {}
   mt.__index = function(t, k)
     local v = prev and prev(t, k)
     if v ~= nil then return v end
@@ -886,7 +943,46 @@ do
       local ok, r = pcall(lazyMake, t, k, spec)
       lazyBusy[k] = nil
       if ok then return r end
+      -- the frame exists even when its OnLoad failed, the same as in the game
+      return rawget(t, k)
     end
+    -- globals a Blizzard frame assigns to itself in its OnLoad (GENERAL_CHAT_DOCK = self)
+    local owner = type(k) == 'string' and selfAlias and selfAlias[k]
+    if owner and not lazyBusy[k] then
+      lazyBusy[k] = true
+      pcall(function() return t[owner] end)
+      lazyBusy[k] = nil
+      return rawget(t, k)
+    end
+  end
+  for name, spec in pairs(WD_BLIZZFRAMES or {}) do
+    if type(spec[6]) == 'string' then
+      for g in spec[6]:gmatch('([%a_][%w_]*)%s*=%s*self%f[^%w_.:]') do
+        if g ~= 'self' then selfAlias = selfAlias or {} selfAlias[g] = selfAlias[g] or name end
+      end
+    end
+  end
+  -- ChatFrame1 is the engine's own chat window, so it stands in as the dock's primary window like in the game
+  postMake.GeneralDockManager = function(d)
+    local cf = rawget(_G, 'ChatFrame1')
+    if d.primary or not cf then return end
+    if rawget(cf, 0) == nil then
+      -- give the engine's chat window a real, hidden region at the game's default chat spot so docked windows can anchor to it
+      local a = CreateFrame('Frame', nil, UIParent)
+      a:SetSize(430, 120) a:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', 32, 95) a:Hide()
+      rawset(cf, 0, rawget(a, 0))
+    end
+    d.primary, d.selected = cf, cf
+    d.DOCKED_CHAT_FRAMES = d.DOCKED_CHAT_FRAMES or {}
+    table.insert(d.DOCKED_CHAT_FRAMES, 1, cf)
+    cf.isDocked, cf.isStaticDocked = 1, true
+  end
+  local function btext(f, k)
+    local b = WD_BLIZZBTEXT and WD_BLIZZBTEXT[k]
+    if not b or not f.CreateFontString or (b[1] and rawget(f, b[1])) then return end
+    local fs = f.GetFontString and f:GetFontString()
+    if not fs then fs = f:CreateFontString(b[2] and (b[2]:gsub('%$parent', k)) or nil, 'ARTWORK') if f.SetFontString then f:SetFontString(fs) end end
+    if b[1] then f[b[1]] = fs end
   end
   function lazyMake(t, k, spec)
     do
@@ -894,9 +990,11 @@ do
       local f = make(spec[1], k, par)
       if f then
         rawset(t, k, f)
-        if spec[4] and rawget(par, spec[4]) == nil then par[spec[4]] = f end
-        if spec[5] then par[spec[5]] = rawget(par, spec[5]) or {} table.insert(par[spec[5]], f) end
-        build(f, spec[2]) geo(f, spec[9]) if spec[10] then f:Hide() end mixin(f, k, spec[6], spec[8]) return f
+        if par and spec[4] and rawget(par, spec[4]) == nil then par[spec[4]] = f end
+        if par and spec[5] then par[spec[5]] = rawget(par, spec[5]) or {} table.insert(par[spec[5]], f) end
+        if WD_BLIZZIDS and WD_BLIZZIDS[k] and f.SetID then f:SetID(WD_BLIZZIDS[k]) end
+        btext(f, k)
+        build(f, spec[2]) geo(f, spec[9]) if spec[10] then f:Hide() end mixin(f, k, spec[6], spec[8]) if postMake[k] then pcall(postMake[k], f) end return f
       end
     end
   end
@@ -913,7 +1011,7 @@ do
   end
   for name, spec in pairs(WD_BLIZZFRAMES or {}) do
     local e = rawget(_G, name)
-    if type(e) == 'table' and e.GetObjectType then WD_BLIZZFRAMES[name] = nil if spec[3] and spec[3] ~= name and e.GetParent and e:GetParent() == nil then local p = _G[spec[3]] if p then pcall(e.SetParent, e, p) end end build(e, spec[2]) geo(e, spec[9]) mixin(e, name, spec[6], spec[8]) end
+    if type(e) == 'table' and e.GetObjectType then WD_BLIZZFRAMES[name] = nil if spec[3] and spec[3] ~= name and e.GetParent and e:GetParent() == nil then local p = _G[spec[3]] if p then pcall(e.SetParent, e, p) end end if WD_BLIZZIDS and WD_BLIZZIDS[name] and e.SetID then e:SetID(WD_BLIZZIDS[name]) end btext(e, name) build(e, spec[2]) geo(e, spec[9]) mixin(e, name, spec[6], spec[8]) end
   end
   local att = {}
   for name, spec in pairs(WD_BLIZZFRAMES or {}) do if not spec[7] and spec[3] and (spec[4] or spec[5]) then att[#att + 1] = name end end

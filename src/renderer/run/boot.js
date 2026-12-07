@@ -183,7 +183,7 @@ P.natives = function () {
   this.fn('addonName', () => this.o.name);
   this.fn('projectId', () => this.o.projectId || (this.isForever() ? 18 : 1));
   this.fn('atlas', n => { const a = this.data.atlas[lc(n)]; if (!a) return undefined; const nl = a.l > 1 || a.r > 1 ? a.tw : 1, nt = a.t > 1 || a.b > 1 ? a.th : 1; return { width: a.w, height: a.h, rawSize: { x: a.w, y: a.h }, leftTexCoord: a.l / nl, rightTexCoord: a.r / nl, topTexCoord: a.t / nt, bottomTexCoord: a.b / nt, tilesHorizontally: false, tilesVertically: false, file: a.file, filename: String(a.file) }; });
-  const wlEv = new Set(WLEVENTS[this.wlProd()] || WLEVENTS.wow);
+  const wlEv = new Set(WLEVENTS[this.wlProd()] || WLEVENTS.wow); wlEv.add('FRAMES_LOADED');
   this.fn('isEvent', e => !!(this.o.api.events && this.o.api.events[e]) || wlEv.has(e));
   const nsSet = new Set(APINS[tmProd] || APINS.wow);
   this.fn('isNS', n => !!(this.o.api.namespaces && this.o.api.namespaces[n]) || nsSet.has(n));
@@ -490,9 +490,15 @@ P.buildLazy = function (files) {
     const rel = p.slice(ad.length + 1);
     return list.some(b => { if (!b.includes('[')) return rel === b; const re = new RegExp('^' + b.replace(/[.]/g, '\\.').replace(/\[family\]/g, 'mainline').replace(/\[game\]/g, gt) + '$'); return re.test(rel); });
   };
+  // login-screen addons (## AllowLoad: Glue) never load in the game world
+  const glue = new Set();
+  for (const f of files || []) if (f && f.text && /\.toc$/.test(f.path) && /^##\s*AllowLoad\s*:\s*Glue\s*$/mi.test(f.text)) glue.add(f.path.split('/').slice(0, 3).join('/'));
   for (const f of files || []) {
-    if (!f || !f.text || !/\.lua$/.test(f.path) || (lod.has(f.path.split('/').slice(0, 3).join('/')) && !isBoot(f.path))) continue;
+    if (!f || !f.text || !/\.lua$/.test(f.path)) continue;
+    if (glue.has(f.path.split('/').slice(0, 3).join('/'))) continue;
     text.set(f.path, f.text);
+    // a load-on-demand addon's files only run when an addon that depends on it loads, never by global name
+    if (lod.has(f.path.split('/').slice(0, 3).join('/')) && !isBoot(f.path)) continue;
     for (const m of f.text.matchAll(/^(?:function\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*[:(]|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*=[^=])/gm)) {
       const k = m[1] || m[2];
       if (k === 'local' || k === 'function') continue;
@@ -502,7 +508,51 @@ P.buildLazy = function (files) {
   }
   for (const a of idx.values()) a.sort((x, y) => rank(x) - rank(y) || x.length - y.length);
   this.lazyIdx = idx; this.lazyText = text; this.lazyDone = new Set();
-  this.bootPaths = [...text.keys()].filter(p => isBoot(p));
+  this.bootPaths = [...text.keys()].filter(p => isBoot(p) && lod.has(p.split('/').slice(0, 3).join('/')));
+  // each game addon's files in its TOC order (through the XML files it lists), so a file pulled in on demand gets the files the game would already have run
+  const xml = new Map();
+  for (const f of files || []) if (f && f.text && /\.xml$/.test(f.path)) xml.set(f.path, f.text);
+  const order = new Map(), deps = new Map(), tocs = new Map();
+  for (const f of files || []) if (f && f.text && /\.toc$/.test(f.path)) { const ad = f.path.split('/').slice(0, 3).join('/'); if (!tocs.has(ad)) tocs.set(ad, []); tocs.get(ad).push(f); }
+  const norm = r => { const out = []; for (const x of r.split('/')) { if (x === '..') out.pop(); else if (x && x !== '.') out.push(x); } return out.join('/'); };
+  for (const [ad, list] of tocs) {
+    const name = ad.split('/')[2], fam = this.isForever() ? '' : '_mainline';
+    const toc = list.find(f => f.path.toLowerCase() === ad + '/' + name + fam + '.toc') || list.find(f => f.path.toLowerCase() === ad + '/' + name + '.toc') || list[0];
+    const seq = [], seen = new Set();
+    const add = (full, depth) => {
+      if (seen.has(full) || depth > 12) return; seen.add(full);
+      if (/\.lua$/.test(full)) { if (text.has(full)) seq.push(full); return; }
+      const x = xml.get(full); if (!x) return;
+      const dir = full.split('/').slice(0, -1).join('/');
+      for (const m of x.matchAll(/file\s*=\s*"([^"]+)"/gi)) add(norm(dir + '/' + m[1].replace(/\\/g, '/').toLowerCase()), depth + 1);
+    };
+    const dl = [];
+    for (const ln of toc.text.split(/\r?\n/)) {
+      const t = ln.trim(); if (!t) continue;
+      const dm = /^##\s*(?:RequiredDeps|Dependencies|Dep\w*)\s*:\s*(.+)$/i.exec(t);
+      if (dm) { for (const d of dm[1].split(/[\s,]+/)) if (d) dl.push('interface/addons/' + d.toLowerCase()); continue; }
+      if (t.startsWith('#')) continue;
+      const al = /\[AllowLoadGameType\s+([^\]]+)\]/i.exec(t), ex = /\[ExcludeLoadGameType\s+([^\]]+)\]/i.exec(t);
+      if (al && !al[1].toLowerCase().split(/[\s,]+/).includes(gt)) continue;
+      if (ex && ex[1].toLowerCase().split(/[\s,]+/).includes(gt)) continue;
+      const rel = t.replace(/\s+\[(?!family\]|game\])[^\]]*\]/gi, '').trim().replace(/\\/g, '/').toLowerCase().replace(/\[family\]/g, 'mainline').replace(/\[game\]/g, gt);
+      if (/\.(lua|xml)$/.test(rel)) add(norm(ad + '/' + rel), 0);
+    }
+    if (seq.length) order.set(ad, seq);
+    if (dl.length) deps.set(ad, dl);
+  }
+  this.lazyDeps = deps;
+  this.lazyOrder = order;
+};
+
+// the files an addon's TOC lists before this one, which the game would already have run
+P.lazyBefore = function (p) {
+  const ad = p.split('/').slice(0, 3).join('/'), out = [], seen = new Set([ad]);
+  const dep = a => { for (const d of (this.lazyDeps && this.lazyDeps.get(a)) || []) { if (seen.has(d)) continue; seen.add(d); dep(d); out.push(...((this.lazyOrder && this.lazyOrder.get(d)) || [])); } };
+  dep(ad);
+  const seq = (this.lazyOrder && this.lazyOrder.get(ad)) || [], i = seq.indexOf(p);
+  if (i > 0) out.push(...seq.slice(0, i));
+  return out;
 };
 
 P.lazyLoad = function (k) {
@@ -511,13 +561,32 @@ P.lazyLoad = function (k) {
   for (const p of a) {
     if (this.lazyDone.has(p)) continue;
     this.lazyDone.add(p);
-    const dir = p.split('/')[2];
-    this.lazyNS = this.lazyNS || new Map();
-    if (!this.lazyNS.has(dir)) { lua.lua_newtable(this.L); this.lazyNS.set(dir, { _ref: lauxlib.luaL_ref(this.L, lua.LUA_REGISTRYINDEX) }); }
-    this.runChunk(this.lazyText.get(p), '@' + p.replace(/^interface\/addons\//, ''), [dir, this.lazyNS.get(dir)], true);
+    this.runLazyFile(p);
     if (String(k).includes('.') || this.lazyHas(k)) return true;
   }
   return false;
+};
+
+// a game file runs with its own addon's name and private table, the same one every other file of that addon gets
+P.runLazyFile = function (p) {
+  for (const q of this.lazyBefore(p)) if (!this.lazyDone.has(q)) { this.lazyDone.add(q); this.runLazyFile(q); }
+  const e = this.nsFor(p);
+  if (this.blizzNames) this.blizzNames.add(p.split('/').pop());
+  const run = () => this.runChunk(this.lazyText.get(p), '@' + p.replace(/^interface\/addons\//, ''), [e.name, e.t], true);
+  if (!this._early) return run();
+  // while the game UI is still being built, a file that fails is tried again once every frame exists
+  const own = !this._deferWarn; if (own) this._deferWarn = [];
+  const n = this._deferWarn.length, ok = run();
+  if (!ok) { this._deferWarn.length = n; (this._lazyRetry || (this._lazyRetry = [])).push(p); }
+  if (own) { const w = this._deferWarn; this._deferWarn = null; for (const x of w) this.warn(x); }
+  return ok;
+};
+
+P.nsFor = function (path) {
+  const m = /addons\/([^/]+)\//i.exec(String(path || '')); const raw = m ? m[1] : 'Blizzard'; const key = raw.toLowerCase();
+  const bns = this.bns || (this.bns = new Map());
+  if (!bns.has(key)) { lua.lua_newtable(this.L); bns.set(key, { name: (this.data && this.data.addonNames && this.data.addonNames[key]) || raw.replace(/^blizzard_/i, 'Blizzard_').replace(/_(\w)/g, (a, c) => '_' + c.toUpperCase()), t: { _ref: lauxlib.luaL_ref(this.L, lua.LUA_REGISTRYINDEX) } }); }
+  return bns.get(key);
 };
 
 P.lazyHas = function (k) {
@@ -532,8 +601,9 @@ P.lazyHas = function (k) {
 
 P.start = async function ({ tocText, read, readDep, blizz, blizzLazy, saved }) {
   const L = this.L;
-  this.buildLazy(blizzLazy);
-  for (const b of blizz || []) if (this.lazyDone) this.lazyDone.add('interface/addons/' + String(b.path || '').replace(/^interface\/addons\//, ''));
+  // the picked files go into the lazy index too, so one that needs a global from a later picked file loads that file first
+  const bpath = b => 'interface/addons/' + String(b.path || '').replace(/^interface\/addons\//, '');
+  this.buildLazy([...(blizz || []).filter(b => b.text).map(b => ({ path: bpath(b), text: b.text })), ...(blizzLazy || [])]);
   this.readDep = readDep;
   this.natives();
   const st = lauxlib.luaL_loadbuffer(L, to_luastring(PRELUDE), null, to_luastring('=prelude'));
@@ -546,10 +616,19 @@ P.start = async function ({ tocText, read, readDep, blizz, blizzLazy, saved }) {
   this.runChunk(GAMECONST, '=GameConstants', [], true);
   this.apiDefaults();
   this.runChunk(STANDINS.slice(0, STANDINS.indexOf('local function def(')), '=apidefaults', [], true);
-  const bns = new Map();
-  const bnsFor = path => { const m = /addons\/([^/]+)\//i.exec(String(path || '')); const raw = m ? m[1] : 'Blizzard'; const key = raw.toLowerCase(); if (!bns.has(key)) { lua.lua_newtable(L); bns.set(key, { name: (this.data && this.data.addonNames && this.data.addonNames[key]) || raw.replace(/^blizzard_/i, 'Blizzard_').replace(/_(\w)/g, (a, c) => '_' + c.toUpperCase()), t: { _ref: lauxlib.luaL_ref(L, lua.LUA_REGISTRYINDEX) } }); } return bns.get(key); };
+  const bnsFor = p => this.nsFor(p);
   this.blizzNames = new Set((blizz || []).map(b => String(b.name || '').toLowerCase()));
-  for (const b of blizz || []) if (b.text) { const e = bnsFor(b.path); this.runChunk(b.text, '@' + b.name, [e.name, e.t], true); }
+  // a game file that fails here usually needs a frame its XML builds later; it runs again once those frames exist
+  const retry = [];
+  this._early = true;
+  this._deferWarn = [];
+  for (const b of blizz || []) if (b.text) {
+    const bp = bpath(b); if (this.lazyDone.has(bp)) continue; this.lazyDone.add(bp);
+    for (const q of this.lazyBefore(bp)) if (!this.lazyDone.has(q)) { this.lazyDone.add(q); this.runLazyFile(q); }
+    const e = bnsFor(b.path), n = this._deferWarn.length;
+    if (!this.runChunk(b.text, '@' + b.name, [e.name, e.t], true)) { this._deferWarn.length = n; retry.push(b); }
+  }
+  { const w = this._deferWarn; this._deferWarn = null; for (const x of w) this.warn(x); }
   this.runChunk('if WD_EXPRCONST then WD_EXPRCONST() end', '=GameConstants', [], true);
   this.callLua('WD_after');
   this.runChunk(STANDINS, '=standins', [], true);
@@ -558,11 +637,12 @@ P.start = async function ({ tocText, read, readDep, blizz, blizzLazy, saved }) {
   for (const p of this.bootPaths || []) {
     if (this.lazyDone.has(p)) continue;
     this.lazyDone.add(p);
-    const dir = p.split('/')[2];
-    this.lazyNS = this.lazyNS || new Map();
-    if (!this.lazyNS.has(dir)) { lua.lua_newtable(L); this.lazyNS.set(dir, { _ref: lauxlib.luaL_ref(L, lua.LUA_REGISTRYINDEX) }); }
-    this.runChunk(this.lazyText.get(p), '@' + p.replace(/^interface\/addons\//, ''), [dir, this.lazyNS.get(dir)], true);
+    this.runLazyFile(p);
   }
+  this._early = false;
+  for (const b of retry) { const e = bnsFor(b.path); this.runChunk(b.text, '@' + b.name, [e.name, e.t], true); }
+  for (const p of this._lazyRetry || []) this.runLazyFile(p);
+  this._lazyRetry = null;
   const { toc, files } = this.parseToc(tocText);
   this.toc = toc;
   this.interface = parseInt((toc.interface || '').split(',')[0], 10) || 0;
@@ -629,7 +709,7 @@ export function blizzPicks(paths) {
 
 export function blizzLazyPaths(paths) {
   const picked = new Set(blizzPicks(paths));
-  return (paths || []).filter(p => /^interface\/addons\/blizzard_[^/]+\/.*\.(lua|toc)$/.test(p) && !/apidocumentation/.test(p) && !picked.has(p));
+  return (paths || []).filter(p => /^interface\/addons\/(blizzard_[^/]+|middleclass)\/.*\.(lua|toc|xml)$/.test(p) && !/apidocumentation/.test(p) && !picked.has(p));
 }
 
 export { Runtime };
