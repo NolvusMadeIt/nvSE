@@ -34,12 +34,14 @@ P.natives = function () {
   this.fn('call', (id, k, ...a) => {
     const r = this.regs.get(id);
     if (!r) return;
-    if (k === '__script') return this.scriptSet(r, a[0], a[1], a[2]);
+    if (k === '__script') { if (this.ownReg(r)) this.noteSet(r, String(a[0])); return this.scriptSet(r, a[0], a[1], a[2]); }
+    if (SETTER.test(k) && this.ownReg(r)) this.noteSet(r, k, a);
     const list = M[k] || [];
     const e = list.find(x => T[x.tag](r));
     const one = /^(GetScrollChild|GetParent|GetFontObject|GetAtlas|GetTexture|GetTextureFilePath|GetTextureFileID)$/.test(k);
     if (!e) return one ? this.multi(undefined) : undefined;
     const v = e.fn(r, ...a);
+    if (v && typeof v === 'object' && v.id != null && !v.src && /^Create/.test(k) && this.ownReg(r)) { const cs = this.callsite(); if (cs) v.src = { file: cs.file, line: cs.line, own: true }; }
     return v === undefined && one ? this.multi(undefined) : v;
   });
   this.fn('print', s => this.log(String(s)));
@@ -208,6 +210,36 @@ P.natives = function () {
   return 1;
 };
 
+const SETTER = /^(Set|Clear|Enable|Disable|Show$|Hide$|Register|Unregister|Lock|Unlock|Add)/;
+// the addon line that made a call: the first Lua caller in the addon's own files
+P.callsite = function () {
+  const L = this.L, ar = new lua.lua_Debug();
+  for (let lvl = 1; lvl < 40; lvl++) {
+    if (!lua.lua_getstack(L, lvl, ar)) break;
+    lua.lua_getinfo(L, to_luastring('Sl'), ar);
+    // a native frame in between means the game (a template, an XML script) made this call, not the addon's line
+    if (ar.what && /^[CJ]$/.test(fengari.to_jsstring(ar.what))) return null;
+    const src = ar.source ? fengari.to_jsstring(ar.source) : '';
+    if (src[0] === '@') return this.ownFiles && this.ownFiles.has(src.slice(1)) ? { file: src.slice(1), line: ar.currentline } : null;
+  }
+  return null;
+};
+P.ownReg = function (r) {
+  for (let x = r; x; x = x.parent) if (x.src) return !!x.src.own;
+  return false;
+};
+// remember which addon line last set each property, for the Properties panel and jump-to-code
+P.noteSet = function (r, k, a) {
+  const cs = this.callsite();
+  if (!cs) return;
+  const args = a ? a.slice(0, 6).map(v => v == null ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : typeof v === 'object' ? (v._fn ? 'function' : v.name || (v.id != null ? '<' + (v.type || 'object') + '>' : 'table')) : String(v)) : null;
+  if (!r.setBy) r.setBy = new Map();
+  const prev = r.setBy.get(k);
+  const e = { file: cs.file, line: cs.line, args };
+  if (k === 'SetPoint' && prev) { e.all = (prev.all || [prev]).concat([{ file: cs.file, line: cs.line, args }]); }
+  if (k === 'ClearAllPoints') r.setBy.delete('SetPoint');
+  r.setBy.delete(k); r.setBy.set(k, e);
+};
 P.scriptSet = function (r, h, has, mouse) {
   r.scripts = r.scripts || {};
   r.scripts[h] = !!has;

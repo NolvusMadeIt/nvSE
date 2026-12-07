@@ -522,7 +522,7 @@ async function startDesignRun(c) {
   c.dHost = h('div', { class: 'live-run' });
   $('#live-host').innerHTML = ''; $('#live-host').append(c.dHost);
   let v = null;
-  try { v = await runAddonTab(CTXREF.ctx, { host: c.dHost, design: true, onSelect: fr => { S.designSel = fr; } }); } catch (e) { console.error(e); toast('Design view could not load the addon: ' + e.message, true); }
+  try { v = await runAddonTab(CTXREF.ctx, { host: c.dHost, design: true, onSelect: fr => { S.designSel = fr; renderRunProps(fr); } }); } catch (e) { console.error(e); toast('Design view could not load the addon: ' + e.message, true); }
   if (tok !== c.dTok) { if (v) v.dispose(); return; }
   c.dView = v || null;
 }
@@ -1015,6 +1015,47 @@ function eventsFor(bt) {
   if (bt === 'Slider' || bt === 'StatusBar') ev.push('OnValueChanged');
   if (bt === 'EditBox') ev.push('OnTextChanged', 'OnEnterPressed', 'OnEscapePressed', 'OnEditFocusGained', 'OnEditFocusLost');
   return ev;
+}
+
+// open an addon file (path as the TOC lists it) at a line
+async function goToSource(rel, line) {
+  if (!S.project || !rel) return;
+  const norm = x => String(x).replace(/\\/g, '/').toLowerCase();
+  const want = norm(rel);
+  let p = [...S.files.keys()].find(k => norm(k.slice(S.project.length + 1)) === want);
+  if (!p) { const sep = S.project.includes('\\') ? '\\' : '/'; p = S.project + sep + String(rel).replace(/[\\/]/g, sep); }
+  await openFile(p, { view: 'code' });
+  if (S.active !== p || !S.editor) return;
+  S.editor.revealLineInCenter(line || 1); S.editor.setPosition({ lineNumber: line || 1, column: 1 }); S.editor.focus();
+}
+
+const RUN_TYPES = { frame: 'Frame', button: 'Button', checkbutton: 'CheckButton', editbox: 'EditBox', slider: 'Slider', statusbar: 'StatusBar', scrollframe: 'ScrollFrame', texture: 'Texture', fontstring: 'FontString', masktexture: 'MaskTexture', line: 'Line' };
+// Properties for a frame picked in Design view: where it was made and which addon line set each property
+function renderRunProps(fr) {
+  const P = $('#props'); P.innerHTML = '';
+  P.append(h('div', { class: 'panel-title' }, h('span', { class: 'grow' }, 'Properties')));
+  if (!fr) { P.append(h('div', { class: 'empty' }, 'Select something in the design view.')); return; }
+  const loc = s => s ? h('a', { class: 'pgsrc', title: 'Go to code', onclick: () => goToSource(s.file, s.line) }, s.file.replace(/^.*[\\/]/, '') + ':' + s.line) : null;
+  let own = null; for (let x = fr; x; x = x.parent) if (x.src) { own = x.src; break; }
+  P.append(h('div', { class: 'pgtop pghead' }, h('b', {}, fr.name || fr.parentKey || '(unnamed)'), h('span', { class: 'pgtype' }, RUN_TYPES[fr.type || fr.kind] || fr.type || 'Frame')));
+  const grid = h('div', { class: 'pg' });
+  P.append(grid);
+  const row = (name, val, s) => grid.append(h('div', { class: 'pgrow' }, h('div', { class: 'pgn', style: 'padding-left:14px' }, name), h('div', { class: 'pgc pgrun' }, h('span', { class: 'pgval', title: val }, val), loc(s))));
+  const cat = t => grid.append(h('div', { class: 'pgcat' }, t));
+  cat('Source');
+  const mk = { texture: 'CreateTexture', fontstring: 'CreateFontString', masktexture: 'CreateMaskTexture', line: 'CreateLine' }[fr.kind] || 'CreateFrame';
+  row('Created', fr.src ? mk : own ? 'with its parent' : '', fr.src || own);
+  const set = fr.setBy ? [...fr.setBy.entries()] : [];
+  const scripts = set.filter(([k]) => /^On[A-Z]/.test(k)), props = set.filter(([k]) => !/^On[A-Z]/.test(k));
+  if (props.length) {
+    cat('Set by code');
+    for (const [k, e] of props.sort((a, b) => a[0].localeCompare(b[0]))) {
+      if (e.all && e.all.length > 1) e.all.forEach((x, i) => row(k + ' ' + (i + 1), (x.args || []).join(', '), x));
+      else row(k, (e.args || []).join(', '), e);
+    }
+  }
+  if (scripts.length) { cat('Scripts'); for (const [k, e] of scripts) row(k, 'function', e); }
+  if (!props.length && !scripts.length) grid.append(h('div', { class: 'empty' }, 'Nothing on this frame was set by the addon\'s code.'));
 }
 
 async function goToFunction(fn) {

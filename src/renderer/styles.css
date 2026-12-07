@@ -523,3 +523,11 @@ body.th-wow .texdir { color:#f0d9a0; }
 
 .live-run .design-empty { margin: auto; max-width: 420px; padding: 24px; text-align: center; font: 14px "Segoe UI", sans-serif; color: var(--fg-dim, #b8b8b8); }
 .run-bar.design .run-status { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Design view properties: value plus the addon line that set it */
+.pghead { display:flex; align-items:center; gap:10px; padding:6px 14px; font-size:14px; }
+.pghead .pgtype { color:var(--fg2); }
+.pgrun { gap:8px; padding:0 8px; font-size:14px; }
+.pgrun .pgval { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#dcdcdc; }
+.pgsrc { flex:none; color:var(--gold); cursor:pointer; font-size:13px; text-decoration:none; }
+.pgsrc:hover { text-decoration:underline; }
+#props .pg .pgrow:has(.pgrun) { grid-template-columns:34% 66%; }
