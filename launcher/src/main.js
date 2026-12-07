@@ -313,7 +313,7 @@ for (const [k, fn] of Object.entries(handlers)) ipcMain.handle('l:' + k, async (
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  const argCmd = argv => { const sh = (argv || []).find(x => x.startsWith('--shot=')); extShot = sh ? sh.slice(7) : null; const a = (argv || []).find(x => /^--(report|tab)=/.test(x)); if (!a) return null; const [k, v] = a.slice(2).split('='); return { [k]: v }; };
+  const argCmd = argv => { const sh = (argv || []).find(x => x.startsWith('--shot=')); extShot = sh ? sh.slice(7) : null; if ((argv || []).includes('--launch-app')) return { launch: '1' }; const a = (argv || []).find(x => /^--(report|tab)=/.test(x)); if (!a) return null; const [k, v] = a.slice(2).split('='); return { [k]: v }; };
   let pendingCmd = argCmd(process.argv);
   app.on('second-instance', (e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); const c = argCmd(argv); if (c) send('cmd', c); } });
   app.whenReady().then(() => {

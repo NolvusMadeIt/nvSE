@@ -158,7 +158,7 @@ document.addEventListener('click', e => {
   e.preventDefault();
   const a = t.dataset.a, id = t.dataset.id;
   if (a === 'update') { t.disabled = true; run('installApp').then(r => r && toast('nvSE ' + S.installed + ' is installed.')); }
-  else if (a === 'launch') { t.disabled = true; run('updateAll').then(() => run('launch')).finally(() => { t.disabled = false; }); }
+  else if (a === 'launch') doLaunch(t);
   else if (a === 'modify') openModify();
   else if (a === 'mext') openModify('components');
   else if (a === 'notes') L.releaseNotes();
@@ -188,4 +188,11 @@ run('status').then(() => { if (!isInst()) tab = 'available'; render(); if (pendT
 window.addEventListener('focus', () => { if (!M) run('status'); });
 let pendTab = null;
 function doTab(t) { if (!S) { pendTab = t; return; } if (t === 'installed' || t === 'available') { tab = t; render(); } else if (t === 'components' || t === 'workloads') openModify(t); }
-L.onCmd(c => { if (c.report) { if (typeof openReport === 'function') openReport(c.report); } else if (c.tab) doTab(c.tab); });
+// opening nvSE directly (taskbar pin, shortcut) hands off to the launcher, which updates and opens it
+let launching = false;
+function doLaunch(btn) {
+  if (launching) return; launching = true;
+  if (btn) btn.disabled = true;
+  run('updateAll').then(() => run('launch')).finally(() => { launching = false; if (btn) btn.disabled = false; });
+}
+L.onCmd(c => { if (c.launch) doLaunch(document.querySelector('[data-a="launch"]')); else if (c.report) { if (typeof openReport === 'function') openReport(c.report); } else if (c.tab) doTab(c.tab); });

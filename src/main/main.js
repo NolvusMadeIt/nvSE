@@ -84,7 +84,7 @@ function fromLauncher() {
 function openLauncher() {
   const c = [path.join(path.dirname(process.execPath), '..', 'nvSE Launcher', 'nvSE Launcher.exe'), path.join(LAUNCHER_DIR, 'nvSE Launcher.exe')];
   const exe = c.find(x => { try { return fs.existsSync(x); } catch (e) { return false; } });
-  if (exe) { require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); return true; }
+  if (exe) { require('child_process').spawn(exe, ['--launch-app'], { detached: true, stdio: 'ignore' }).unref(); return true; }
   return false;
 }
 

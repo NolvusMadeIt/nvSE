@@ -15,7 +15,9 @@ h1, h2, .rh, .mt { font-family: 'Segoe UI', sans-serif; color: #ffd100; text-sha
 #title button, #acct { -webkit-app-region: no-drag; }
 .wc { width: 30px; height: 30px; border: 0; background: url(wow/close.png) center/30px no-repeat; cursor: pointer; }
 .wc.x:hover { background-image: url(wow/close-hl.png), url(wow/close.png); background-blend-mode: screen, normal; }
-.wc.mn { background: none; position: relative; } .wc.mn::after { content: ''; position: absolute; left: 9px; right: 9px; bottom: 10px; height: 3px; background: #ffd100; box-shadow: 0 1px 2px #000; } .wc.mn:hover::after { background: #fff; }
+.wc.mn { background: url(wow/min.png) center/19px 20px no-repeat; }
+.wc.mn:hover { background-image: url(wow/min-hl.png), url(wow/min.png); background-blend-mode: screen, normal; }
+.wc.mn:active { background-image: url(wow/min-down.png); }
 #acct { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 3px 8px; border-radius: 3px; position: relative; }
 #acct:hover { background: rgba(255,209,0,.12); }
 #acct img { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #b8913b; }
