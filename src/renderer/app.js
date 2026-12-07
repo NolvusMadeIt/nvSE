@@ -291,15 +291,19 @@ async function openProject(dir, opts) {
   await indexProjectXml();
   if (S.dcol) stopLive(S.dcol);
   S.dcol = null;
-  if (dcol().on) await openDesigner(null, { quiet: true });
-  if (opts && opts.restore) { if (S.panel === 'files') renderSide(); renderWelcome(); return; }
+  if (S.dcol) stopDesignRun(S.dcol);
+  S.dcol = null;
+  await openDesigner(null, { quiet: true });
+  dcol().on = true;
+  if (opts && opts.restore) { if (S.panel === 'files') renderSide(); renderWelcome(); layoutDesigner(true); return; }
   if (S.panel !== 'files') showPanel('files', true); else renderSide();
   const toc = findToc();
   const xml = S.tree.children.find(n => !n.dir && /\.xml$/i.test(n.name));
   const lua = S.tree.children.find(n => !n.dir && /\.lua$/i.test(n.name));
-  if (toc) await openFile(toc);
   if (lua) await openFile(lua.path);
+  if (toc) await openFile(toc);
   renderWelcome();
+  layoutDesigner(true);
 }
 
 async function indexProjectXml() {
@@ -479,12 +483,12 @@ async function openDesigner(target, opts) {
   const c = dcol();
   c.on = true; wd.settings.set({ designerOn: true });
   if (target) await setDesignTarget(c, target);
-  else if (!c.target || !S.files.get(c.target)) await setDesignTarget(c, await pickDesignTarget());
+  else if (c.target && !S.files.get(c.target)) await setDesignTarget(c, null);
   if (!(opts && opts.quiet)) layoutDesigner(true);
 }
 function closeDesignerCol() {
   const c = dcol();
-  stopLive(c); c.on = false; wd.settings.set({ designerOn: false });
+  stopLive(c); stopDesignRun(c); c.on = false; wd.settings.set({ designerOn: false });
   layoutDesigner();
 }
 function layoutDesigner(reload) {
@@ -492,22 +496,50 @@ function layoutDesigner(reload) {
   const wa = $('#workarea');
   const c = designerTab();
   const noCode = !f || f.page || f.media;
-  if (noCode && !(c && c.live)) { if (/live/.test(wa.className)) { activate(S.active); return; } renderViewbar(); return; }
+  const dv = inDesignView(c);
+  if (c && !dv && c.dView) stopDesignRun(c);
+  if (noCode && !(c && (c.live || dv))) { if (/live/.test(wa.className)) { activate(S.active); return; } renderViewbar(); return; }
   if (noCode) { $('#welcome').style.display = 'none'; $('#media-view').style.display = 'none'; $('#page-view').style.display = 'none'; }
-  wa.className = c ? (c.live ? (noCode ? 'live liveonly' : 'live') : 'split') : 'code';
+  wa.className = c ? (c.live || dv ? (noCode ? 'live liveonly' : 'live') : 'split') : 'code';
   $('#inspector').classList.toggle('on', !!c && !c.live);
   if (c) {
     if (c.live && c.runHost && c.runHost.parentNode !== $('#live-host')) { $('#live-host').innerHTML = ''; $('#live-host').append(c.runHost); }
-    if (!c.live && (reload || S.designer.shownFor !== c.target)) {
+    if (dv) { if (!c.dHost) startDesignRun(c); else if (c.dHost.parentNode !== $('#live-host')) { $('#live-host').innerHTML = ''; $('#live-host').append(c.dHost); } }
+    if (!c.live && !dv && (reload || S.designer.shownFor !== c.target)) {
       const tf = c.target && S.files.get(c.target);
       S.designer.shownFor = c.target;
       S.designer.setText(tf && tf.model ? tf.model.getValue() : '<Ui></Ui>');
       renderProps(S.designer.selected);
     }
-    if (!c.live) setTimeout(() => S.designer.draw(), 0);
+    if (!c.live && !dv) setTimeout(() => S.designer.draw(), 0);
   }
   renderViewbar();
 }
+function inDesignView(c) { return !!(c && c.on && S.project && !c.live && !c.target); }
+async function startDesignRun(c) {
+  stopDesignRun(c);
+  const tok = c.dTok;
+  c.dHost = h('div', { class: 'live-run' });
+  $('#live-host').innerHTML = ''; $('#live-host').append(c.dHost);
+  let v = null;
+  try { v = await runAddonTab(CTXREF.ctx, { host: c.dHost, design: true, onSelect: fr => { S.designSel = fr; } }); } catch (e) { console.error(e); toast('Design view could not load the addon: ' + e.message, true); }
+  if (tok !== c.dTok) { if (v) v.dispose(); return; }
+  c.dView = v || null;
+}
+function stopDesignRun(c) {
+  c.dTok = (c.dTok || 0) + 1;
+  if (c.dView) { try { c.dView.dispose(); } catch (e) { console.error(e); } }
+  c.dView = null;
+  if (c.dHost) c.dHost.remove();
+  c.dHost = null;
+}
+let designReloadT = null;
+window.addEventListener('wd:saved', () => {
+  const c = designerTab();
+  if (!inDesignView(c)) return;
+  clearTimeout(designReloadT);
+  designReloadT = setTimeout(() => { if (inDesignView(designerTab())) { stopDesignRun(c); layoutDesigner(); } }, 300);
+});
 function stopLive(c) {
   if (c.runView) { try { c.runView.dispose(); } catch (e) { console.error(e); } }
   c.runView = null; c.live = false;
@@ -544,9 +576,10 @@ function renderViewbar() {
   const full = 'flex:1;min-width:0;width:auto;max-width:none';
   vb.append(h('div', { class: 'vbhead' }, h('b', { class: 'vbt' }, 'Designer'), h('div', { style: 'flex:1' }),
     h('button', { class: 'ib', title: 'Close the designer (View > Designer opens it again)', onclick: () => closeDesignerCol() }, '\u2715')));
-  vb.append(row('File', h('select', { style: full, title: 'The XML file you are designing', onchange: async e => { await setDesignTarget(c, e.target.value); layoutDesigner(true); } },
-      xmls.length ? xmls.map(p => h('option', { value: p, selected: p === c.target }, rel(p))) : h('option', { value: '' }, 'No XML files')),
-    h('button', { title: 'Open this file in the code editor', onclick: () => c.target && openFile(c.target) }, 'View Code')));
+  vb.append(row('File', h('select', { style: full, title: 'Show the whole addon, or design one XML file', onchange: async e => { await setDesignTarget(c, e.target.value || null); layoutDesigner(true); } },
+      h('option', { value: '', selected: !c.target }, 'Whole addon'), ...xmls.map(p => h('option', { value: p, selected: p === c.target }, rel(p)))),
+    h('button', { title: 'Open this file in the code editor', disabled: !c.target, onclick: () => c.target && openFile(c.target) }, 'View Code')));
+  if (!c.target) return;
   vb.append(row('Screen', h('select', { style: full, onchange: e => { d.res = e.target.value.split('x').map(Number); d.zoom = 0; wd.settings.set({ res: e.target.value }); d.draw(); } },
     RESOLUTIONS.map(([w, hh]) => h('option', { value: w + 'x' + hh, selected: d.res[0] === w && d.res[1] === hh }, w + ' \u00d7 ' + hh)))));
   const sv = h('span', { style: 'width:38px;text-align:right;color:#9d9d9d' }, d.uiScale.toFixed(2));

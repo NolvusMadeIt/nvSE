@@ -198,18 +198,6 @@ h('wow:addonsDir', () => {
   return path.join(settings.wowRoot, fl.folder, 'Interface', 'AddOns');
 });
 
-h('wow:worldShot', () => {
-  if (!settings.wowRoot) return null;
-  const fl = Game.flavors(settings.wowRoot).find(f => f.product === (game.casc && game.casc.product));
-  if (!fl || !fl.folder) return null;
-  const dir = path.join(settings.wowRoot, fl.folder, 'Screenshots');
-  let best = null;
-  try { for (const f of fs.readdirSync(dir)) { if (!/\.(jpe?g|png)$/i.test(f)) continue; const st = fs.statSync(path.join(dir, f)); if (!best || st.mtimeMs > best.t) best = { f, t: st.mtimeMs }; } } catch (e) { return null; }
-  if (!best) return null;
-  const b = fs.readFileSync(path.join(dir, best.f));
-  return 'data:image/' + (/png$/i.test(best.f) ? 'png' : 'jpeg') + ';base64,' + b.toString('base64');
-});
-
 h('project:pickFolder', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Open addon folder', properties: ['openDirectory'] });
   return r.canceled ? null : r.filePaths[0];

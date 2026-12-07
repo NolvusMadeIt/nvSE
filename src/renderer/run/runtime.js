@@ -490,6 +490,10 @@ export class Runtime {
     let parent = null;
     if (parentName) { const p = this.byName(parentName); if (p) parent = p; }
     const r = buildRegion(el, parent, this.data, { owned: true });
+    { const doc = el.ownerDocument, file = doc && doc._wdFile;
+      if (file) { let line = 0; const nm = el.getAttribute('name'), src = doc._wdSrc || '';
+        if (nm && src) { const i = src.search(new RegExp('<' + el.tagName + '\\b[^>]*\\bname="' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"')); if (i >= 0) line = src.slice(0, i).split('\n').length; }
+        r.src = { file, line, own: this.addonDocs.has(doc) }; } }
     if (parent) parent.children.push(r); else this.roots.push(r);
     this.register(r);
     this.applyXml(r);

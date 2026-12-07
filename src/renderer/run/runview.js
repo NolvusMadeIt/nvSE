@@ -9,6 +9,7 @@ const BTN = ['LeftButton', 'MiddleButton', 'RightButton', 'Button4', 'Button5'];
 export class RunView {
   constructor(host, opts) {
     this.o = opts;
+    this.design = !!opts.design;
     this.host = host;
     host.classList.add('run-view');
     host.innerHTML = '';
@@ -28,6 +29,14 @@ export class RunView {
       <span class="run-sep"></span>
       <input class="run-slash" placeholder="/command or /run code" spellcheck="false">
       <span class="run-status"></span>`;
+    if (this.design) {
+      this.bar.innerHTML = `
+      <label>Screen <select class="run-res"></select></label>
+      <label>UI scale <input class="run-scale" type="range" min="0.64" max="1.15" step="0.01" value="1"></label>
+      <span class="run-sep"></span>
+      <span class="run-status"></span>`;
+      this.bar.classList.add('design');
+    }
     host.appendChild(this.bar);
     this.stage = document.createElement('div');
     this.stage.className = 'run-stage';
@@ -47,11 +56,11 @@ export class RunView {
     const sc = this.bar.querySelector('.run-scale');
     sc.oninput = () => { this.uiScale = +sc.value; if (this.rt) this.rt.changed(); };
     const dl = this.bar.querySelector('#run-evlist');
-    for (const ev of Object.keys(opts.api.events || {}).sort()) { const op = document.createElement('option'); op.value = ev; dl.appendChild(op); }
+    if (dl) for (const ev of Object.keys(opts.api.events || {}).sort()) { const op = document.createElement('option'); op.value = ev; dl.appendChild(op); }
     this.bar.addEventListener('click', e => { const a = e.target.closest('[data-a]'); if (!a) return; this.action(a.dataset.a); });
     const slash = this.bar.querySelector('.run-slash');
-    slash.addEventListener('keydown', e => { if (e.key === 'Enter' && slash.value.trim()) { this.slash(slash.value.trim()); slash.value = ''; } });
-    this.bindInput();
+    if (slash) slash.addEventListener('keydown', e => { if (e.key === 'Enter' && slash.value.trim()) { this.slash(slash.value.trim()); slash.value = ''; } });
+    if (this.design) this.bindDesign(); else this.bindInput();
     this.loop = this.loop.bind(this);
   }
 
@@ -78,8 +87,9 @@ export class RunView {
       for (const p of blizzPicks(o.uiFiles || [])) { const t = await o.readGame(p).catch(() => null); blizz.push({ name: p.split('/').pop(), path: p, text: t }); }
       if (!RunView.lazyCache) { const lz = []; for (const p of blizzLazyPaths(o.uiFiles || [])) { const t = await o.readGame(p).catch(() => null); if (t) lz.push({ path: p, text: t }); } RunView.lazyCache = lz; }
       await rt.start({ tocText: o.tocText, read: o.read, readDep: o.readDep, blizz, blizzLazy: RunView.lazyCache, saved: o.loadSaved() });
-      this.status('Running ' + o.name);
+      this.status(this.design ? '' : 'Running ' + o.name);
     } catch (e) { console.error(e); o.onError({ file: null, line: 0, msg: 'Run mode could not start: ' + e.message, tb: '' }); this.status('Stopped'); return; }
+    if (this.design) { this.running = true; this.raf = requestAnimationFrame(this.loop); return; }
     for (const r of rt.regs.values()) if (r.autoFocus && r.type === 'editbox' && rt.visible(r)) { rt.setFocus(r); break; }
     this.last = performance.now();
     this.running = true;
@@ -89,7 +99,7 @@ export class RunView {
 
   stopLoop() { this.running = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = null; }
 
-  saveSV() { if (!this.rt) return; try { const t = this.rt.savedText(); this.o.saveSaved(t); } catch (e) { console.error(e); } }
+  saveSV() { if (!this.rt || this.design) return; try { const t = this.rt.savedText(); this.o.saveSaved(t); } catch (e) { console.error(e); } }
 
   action(a) {
     if (a === 'stop') { this.saveSV(); this.stopLoop(); this.status('Stopped'); this.o.onPrint('Run stopped. SavedVariables were saved.'); this.rt = null; this.draw(); }
@@ -116,7 +126,7 @@ export class RunView {
     if (!this.running) return;
     const dt = Math.min(0.25, (t - this.last) / 1000);
     this.last = t;
-    try { this.rt.tick(dt); } catch (e) { console.error(e); }
+    if (!this.design) { try { this.rt.tick(dt); } catch (e) { console.error(e); } }
     this.draw();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -135,17 +145,67 @@ export class RunView {
     const grd = ctx.createLinearGradient(0, 0, 0, g.sh * g.s);
     grd.addColorStop(0, '#1b2129'); grd.addColorStop(1, '#0d1014');
     ctx.fillStyle = grd; ctx.fillRect(0, 0, g.sw * g.s, g.sh * g.s);
-    const ws = RunView.worldShot;
-    if (ws && ws.complete && ws.naturalWidth) { const w = g.sw * g.s, h = g.sh * g.s, sc = Math.max(w / ws.naturalWidth, h / ws.naturalHeight); ctx.drawImage(ws, (w - ws.naturalWidth * sc) / 2, (h - ws.naturalHeight * sc) / 2, ws.naturalWidth * sc, ws.naturalHeight * sc); }
-    else Designer.prototype.drawBackdrop.call(this, ctx, g.sw * g.s, g.sh * g.s);
+    Designer.prototype.drawBackdrop.call(this, ctx, g.sw * g.s, g.sh * g.s);
     ctx.beginPath(); ctx.rect(0, 0, g.sw * g.s, g.sh * g.s); ctx.clip();
     const rt = this.rt;
     if (rt) {
       rt.layout();
-      const res = render(ctx, rt.roots, rt.data, { k: g.k, w: g.sw * g.s, h: g.sh * g.s, run: true, state: { hover: rt.hover, pressed: rt.pressed, checked: rt.checked, focus: rt.focus } });
+      const res = render(ctx, rt.roots, rt.data, { k: g.k, w: g.sw * g.s, h: g.sh * g.s, run: true, only: this.design ? f => this.isOwn(f) : null, state: { hover: rt.hover, pressed: rt.pressed, checked: rt.checked, focus: rt.focus } });
       this.layout = res.layout; this.frames = res.frames;
+      if (this.design) this.drawDesignOverlay(ctx, g);
     } else { this.layout = null; this.frames = null; }
     ctx.restore();
+  }
+
+  drawDesignOverlay(ctx, g) {
+    const k = g.k;
+    const box = (f, color, w, dash) => {
+      if (!f || !this.frames.includes(f)) return;
+      const r = this.layout.rect(f);
+      ctx.save(); ctx.setLineDash(dash || []); ctx.strokeStyle = color; ctx.lineWidth = w;
+      ctx.strokeRect(r.l * k + 0.5, r.t * k + 0.5, (r.r - r.l) * k, (r.b - r.t) * k); ctx.restore();
+    };
+    if (this.dHover !== this.selected) box(this.dHover, 'rgba(0,150,255,0.75)', 1, [4, 3]);
+    box(this.selected, '#0e7ad3', 2);
+  }
+
+  // a frame belongs to the addon when it, or a frame it sits inside, was made by the addon's own files
+  isOwn(f) {
+    if (f._dOwn !== undefined) return f._dOwn;
+    let own = false;
+    for (let x = f; x; x = x.parent) { if (x.src) { own = !!x.src.own; break; } }
+    f._dOwn = own;
+    return own;
+  }
+
+  designHit(u) {
+    if (!this.layout || !this.frames || !this.rt) return null;
+    return hitTest(this.layout, this.frames, u.x, u.y, f => f !== this.rt.uiParent && this.isOwn(f) && !(f.parent && this.layout.rect(f).unanchored));
+  }
+
+  describe(f) {
+    if (!f) return '';
+    const TYPE = { frame: 'Frame', button: 'Button', checkbutton: 'CheckButton', editbox: 'EditBox', slider: 'Slider', statusbar: 'StatusBar', scrollframe: 'ScrollFrame' };
+    let src = null; for (let x = f; x && !src; x = x.parent) src = x.src;
+    const nm = f.name || (f.parentKey && f.parent ? (f.parent.name || '(parent)') + '.' + f.parentKey : '(unnamed)');
+    return nm + '  ·  ' + (TYPE[f.type] || f.type || 'Frame') + (src ? '  ·  ' + src.file + (src.line ? ':' + src.line : '') : '');
+  }
+
+  bindDesign() {
+    const c = this.canvas;
+    c.addEventListener('contextmenu', e => e.preventDefault());
+    c.addEventListener('mousemove', e => {
+      const f = this.designHit(this.toUnits(e));
+      if (f !== this.dHover) { this.dHover = f; this.status(this.describe(f || this.selected)); }
+    });
+    c.addEventListener('mouseleave', () => { this.dHover = null; this.status(this.describe(this.selected)); });
+    c.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      c.focus();
+      this.selected = this.designHit(this.toUnits(e));
+      this.status(this.describe(this.selected));
+      if (this.o.onSelect) this.o.onSelect(this.selected);
+    });
   }
 
   hit(u, want) {

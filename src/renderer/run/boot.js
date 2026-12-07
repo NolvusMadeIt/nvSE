@@ -92,10 +92,12 @@ P.natives = function () {
   const loret = (t, k, d = 0) => { const o = RT.lo[t]; if (!o || d > 12) return null; if (k in o.m) return o.m[k]; for (const q of o.i) { const r = loret(q, k, d + 1); if (r != null) return r; } return null; };
   this.fn('loret', (t, k) => loret(t, k));
   this.fn('frameType', t => this.frameTypeOk(t));
-  this.fn('create', (ftype, name, pid, template) => {
+  this.fn('ownFile', f => !!(this.ownFiles && this.ownFiles.has(String(f))));
+  this.fn('create', (ftype, name, pid, template, sf, sl) => {
     const p = pid != null ? this.regs.get(pid) : null;
     if (template) for (const t of String(template).split(',').map(s => s.trim()).filter(Boolean)) if (!this.data.templates.has(lc(t)) && !this.data.templates.has(t)) { this.warn('CreateFrame: template "' + t + '" was not found; it is ignored here.'); this.noteMissingTpl(t); }
     const r = this.createFrame(ftype, name || null, p, template || null);
+    if (sf) r.src = { file: String(sf), line: sl || 0, own: !!(this.ownFiles && this.ownFiles.has(String(sf))) };
     return r.id;
   });
   this.fn('postCreate', () => {});
@@ -422,6 +424,7 @@ P.loadFile = async function (rel, read, alt) {
   try { text = await read(rel); } catch { text = null; }
   if (text == null && alt && alt !== rel) return this.loadFile(alt, read);
   if (text == null) { this.warn(rel + ': file listed but not found, skipped like the game does'); return; }
+  if (!this.curPrefix) (this.ownFiles || (this.ownFiles = new Set())).add(rel);
   if (/\.lua$/i.test(rel)) this.runChunk(text, '@' + (this.curPrefix || '') + rel, [this.curName || this.o.name, this.curNs || this.ns]);
   else if (/\.xml$/i.test(rel)) await this.loadXml(rel, text, read);
 };

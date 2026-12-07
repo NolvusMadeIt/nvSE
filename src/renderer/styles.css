@@ -520,3 +520,6 @@ body.th-wow .texdir { color:#f0d9a0; }
 #inspector #viewbar .vbhead { display:flex; align-items:center; }
 #inspector #viewbar .vbrow { flex-wrap:nowrap; }
 #inspector #viewbar .vbl { width:64px; flex:none; color:#c8c8c8; }
+
+.live-run .design-empty { margin: auto; max-width: 420px; padding: 24px; text-align: center; font: 14px "Segoe UI", sans-serif; color: var(--fg-dim, #b8b8b8); }
+.run-bar.design .run-status { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

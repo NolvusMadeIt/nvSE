@@ -230,6 +230,7 @@ export function render(ctx, roots, data, opts) {
   const state = opts.state || {};
   for (const f of frames) {
     if (!f._visible && !(state.showHidden && f.owned)) continue;
+    if (opts.only && !opts.only(f)) continue;
     const fr = lay.rect(f);
     if (opts.run && f.parent && fr.unanchored) continue;
     ctx.save();

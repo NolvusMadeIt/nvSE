@@ -79,6 +79,7 @@ math.tanh = math.tanh or function(x) return math.sinh(x) / math.cosh(x) end
 math.log10 = math.log10 or function(x) return math.log(x, 10) end
 string.gfind = string.gfind or string.gmatch
 local _G = _G
+local wd_getinfo = debug.getinfo
 do
   local dbg = debug
   local getinfo, getupvalue, upvaluejoin = dbg.getinfo, dbg.getupvalue, dbg.upvaluejoin
@@ -703,6 +704,21 @@ function WD_escape()
 end
 
 -- frame creation
+-- where the addon asked for this frame: the first caller in the addon's own files, else the first Lua caller
+function WD_callsite()
+  local first_f, first_l
+  for lvl = 3, 40 do
+    local info = wd_getinfo(lvl, 'Sl')
+    if not info then break end
+    local src = info.source
+    if info.what ~= 'C' and type(src) == 'string' and src:sub(1, 1) == '@' then
+      local f = src:sub(2)
+      if not first_f then first_f, first_l = f, info.currentline end
+      if WD.ownFile(f) then return f, info.currentline end
+    end
+  end
+  return first_f, first_l
+end
 function CreateFrame(ftype, name, parent, template, id)
   if type(name) == 'number' then name = tostring(name) elseif type(name) ~= 'string' then name = nil end
   if parent ~= nil and (type(parent) ~= 'table' or rawget(parent, 0) == nil) then
@@ -710,7 +726,8 @@ function CreateFrame(ftype, name, parent, template, id)
   end
   local okType = WD.frameType(ftype)
   if not okType then error('CreateFrame(): Unknown frame type \'' .. tostring(ftype) .. '\'', 0) end
-  local rid = WD.create(ftype, name, parent and rawget(parent, 0) or nil, template)
+  local sf, sl = WD_callsite()
+  local rid = WD.create(ftype, name, parent and rawget(parent, 0) or nil, template, sf, sl)
   local o = objs[rid]
   if id then o:SetID(id) end
   WD.postCreate(rid)
@@ -830,7 +847,16 @@ C_ChatInfo = stubNS({ RegisterAddonMessagePrefix = function() return true end, S
 RegisterAddonMessagePrefix = C_ChatInfo.RegisterAddonMessagePrefix
 SendAddonMessage = C_ChatInfo.SendAddonMessage
 function SendChatMessage(msg, chan) wdprint('[' .. tostring(chan or 'SAY') .. '] ' .. tostring(msg)) end
-C_Map = stubNS({ GetBestMapForUnit = function() return 84 end, GetPlayerMapPosition = function() return nil end, GetMapInfo = function(id) return { mapID = id, name = 'Stormwind City', mapType = 3, parentMapID = 13 } end })
+do
+  local MAPS = { [84] = { 'Stormwind City', 3, 13 }, [13] = { 'Eastern Kingdoms', 2, 947 }, [947] = { 'Azeroth', 1, 946 }, [946] = { 'Cosmic', 0, 0 } }
+  C_Map = stubNS({
+    GetBestMapForUnit = function() return 84 end,
+    GetPlayerMapPosition = function() return nil end,
+    GetMapInfo = function(id) local m = MAPS[id] if not m then return nil end return { mapID = id, name = m[1], mapType = m[2], parentMapID = m[3] } end,
+    MapHasArt = function(id) return MAPS[id] ~= nil and id ~= 946 end,
+    GetFallbackWorldMapID = function() return 947 end,
+  })
+end
 C_Item = stubNS()
 C_Spell = stubNS()
 C_Container = stubNS({ GetContainerNumSlots = function() return 0 end })
